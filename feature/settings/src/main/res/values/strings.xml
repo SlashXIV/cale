@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Réglages</string>
+    <string name="settings_back">Retour</string>
+    <string name="settings_appearance_heading">Apparence</string>
+    <string name="settings_theme_system">Système</string>
+    <string name="settings_theme_dark">Cale nuit</string>
+    <string name="settings_theme_light">Pierre de quai</string>
+    <string name="settings_motion_heading">Ambiance</string>
+    <string name="settings_motion_expressive">Expressive</string>
+    <string name="settings_motion_sobre">Sobre</string>
+    <string name="settings_motion_hint">Le réglage Android « Supprimer les animations » a toujours priorité.</string>
+    <string name="settings_preferences_heading">Explorateur</string>
+    <string name="settings_hidden_title">Afficher les fichiers cachés</string>
+    <string name="settings_hidden_desc">Affiche les fichiers et dossiers commençant par un point.</string>
+    <string name="settings_haptics_title">Vibrations</string>
+    <string name="settings_haptics_desc">Retour tactile discret sur les choix et validations.</string>
+    <string name="settings_state_on">Activé</string>
+    <string name="settings_state_off">Désactivé</string>
+    <string name="settings_about_heading">À propos</string>
+    <string name="settings_about_line">Cale %1$s — hors ligne par construction, sans service Google.</string>
+</resources>

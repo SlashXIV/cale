@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browser_back">Retour</string>
+    <string name="browser_filter_placeholder">Filtrer ce dossier…</string>
+    <string name="browser_filter_clear">Effacer le filtre</string>
+    <string name="browser_toggle_view_grid">Afficher en grille</string>
+    <string name="browser_toggle_view_list">Afficher en liste</string>
+    <string name="browser_open_sort">Trier le dossier</string>
+    <string name="browser_pin_favorite">Épingler ce dossier</string>
+    <string name="browser_unpin_favorite">Retirer des favoris</string>
+    <string name="browser_root_internal">Interne</string>
+    <plurals name="browser_status_count">
+        <item quantity="zero">Aucun élément</item>
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
+    <plurals name="browser_status_filtered">
+        <item quantity="zero">Aucun résultat sur %2$d</item>
+        <item quantity="one">%1$d élément sur %2$d</item>
+        <item quantity="other">%1$d éléments sur %2$d</item>
+    </plurals>
+    <string name="browser_loading">Lecture du dossier en cours…</string>
+    <string name="browser_empty_title">Aucun fichier ici</string>
+    <string name="browser_empty_body">Ce dossier est vide. Les fichiers copiés ou téléchargés ici apparaîtront aussitôt.</string>
+    <string name="browser_empty_filter_title">Aucun résultat</string>
+    <string name="browser_empty_filter_body">Aucun élément ne correspond au filtre saisi dans ce dossier.</string>
+    <string name="browser_error_permission_title">Autorisation requise</string>
+    <string name="browser_error_permission_body">Accorde l’accès à tous les fichiers dans les paramètres Android pour parcourir le stockage.</string>
+    <string name="browser_error_permission_cta">Ouvrir les paramètres</string>
+    <string name="browser_error_denied_title">Accès refusé par le système</string>
+    <string name="browser_error_denied_body">Android bloque la lecture directe de ce répertoire sans passerelle privilégiée (Shizuku prévu en V2).</string>
+    <string name="browser_error_not_found_title">Dossier introuvable</string>
+    <string name="browser_error_not_found_body">Ce chemin n’existe plus ou a été déplacé.</string>
+    <string name="browser_error_volume_title">Volume indisponible</string>
+    <string name="browser_error_volume_body">Le support amovible semble démonté. Rebranche-le puis réessaie.</string>
+    <string name="browser_error_io_title">Erreur de lecture</string>
+    <string name="browser_error_retry">Réessayer</string>
+    <string name="browser_error_home">Retour à l’accueil</string>
+    <string name="browser_sort_sheet_title">Trier ce dossier</string>
+    <string name="browser_sort_sheet_dismiss">Fermer les options de tri</string>
+    <string name="browser_sort_name">Nom</string>
+    <string name="browser_sort_date">Date</string>
+    <string name="browser_sort_size">Taille</string>
+    <string name="browser_sort_type">Type</string>
+    <string name="browser_sort_asc">Croissant</string>
+    <string name="browser_sort_desc">Décroissant</string>
+    <string name="browser_sort_folders_first">Dossiers en premier</string>
+    <string name="browser_action_sheet_dismiss">Fermer les actions</string>
+    <string name="browser_action_open">Ouvrir</string>
+    <string name="browser_action_open_with">Ouvrir avec…</string>
+    <string name="browser_action_share">Partager</string>
+    <string name="browser_action_open_error">Aucune application installée ne peut ouvrir ce type de fichier.</string>
+    <string name="browser_prop_path">Chemin</string>
+    <string name="browser_prop_size">Taille</string>
+    <string name="browser_prop_modified">Modifié</string>
+    <string name="browser_prop_folder">Dossier</string>
+    <string name="browser_symlink_tag">Lien</string>
+</resources>

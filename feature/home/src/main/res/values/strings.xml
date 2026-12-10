@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_brand">Cale</string>
+    <string name="home_action_settings">Réglages</string>
+    <string name="home_permission_title">Accès aux fichiers requis</string>
+    <string name="home_permission_body">Cale fonctionne entièrement hors ligne et sans compte. L’autorisation « Tous les fichiers » lui permet de parcourir le stockage interne et les supports USB.</string>
+    <string name="home_permission_cta">Autoriser l’accès</string>
+    <string name="home_storage_internal">Stockage interne</string>
+    <string name="home_storage_free_percent">%1$d %% libre</string>
+    <string name="home_storage_free_value">%1$s libres</string>
+    <string name="home_storage_total_ratio">sur %1$s</string>
+    <string name="home_storage_used_total">%1$s / %2$s</string>
+    <string name="home_cat_media">Médias</string>
+    <string name="home_cat_archives">Archives</string>
+    <string name="home_cat_apps">Paquets</string>
+    <string name="home_cat_docs">Documents</string>
+    <string name="home_cat_other">Autres</string>
+    <string name="home_section_volumes">Volumes</string>
+    <string name="home_volume_primary_tag">Interne</string>
+    <string name="home_volume_removable_tag">USB OTG</string>
+    <string name="home_section_favorites">Favoris</string>
+    <plurals name="home_favorite_items_count">
+        <item quantity="zero">Aucun élément</item>
+        <item quantity="one">%1$d élément</item>
+        <item quantity="other">%1$d éléments</item>
+    </plurals>
+    <string name="home_favorites_empty">Épingle un dossier depuis l’explorateur pour y revenir en un geste.</string>
+    <string name="home_open_folder_cd">Ouvrir %1$s</string>
+</resources>
