@@ -357,7 +357,8 @@ fun BrowserScreen(
             }
 
             val clipboard = state.clipboard
-            if (clipboard != null && !clipboard.isEmpty && !state.isSelectionMode) {
+            // Une archive est en lecture seule : on n'y propose pas « Coller ici ».
+            if (clipboard != null && !clipboard.isEmpty && !state.isSelectionMode && !state.isArchiveMode) {
                 ClipboardBanner(
                     clipboard = clipboard,
                     onPaste = viewModel::pasteHere,
@@ -918,6 +919,8 @@ private fun OperationStatusBanner(
                     OperationError.UNSAFE_ARCHIVE_ENTRY -> stringResource(R.string.browser_op_error_unsafe_entry, subject)
                     OperationError.UNSUPPORTED_ARCHIVE -> stringResource(R.string.browser_op_error_unsupported_archive, subject)
                     OperationError.INVALID_NAME -> stringResource(R.string.browser_op_error_invalid_name, subject)
+                    OperationError.FOLDER_TRANSFER_UNSUPPORTED ->
+                        stringResource(R.string.browser_op_error_folder_transfer, subject)
                     OperationError.TRASH_FAILED -> {
                         val n = subject.toIntOrNull() ?: 0
                         pluralStringResource(R.plurals.browser_op_error_trash, n, n)

@@ -14,7 +14,8 @@ object FsUriScheme {
     const val SAF_PREFIX = "saf://"
 
     private val BROWSABLE_ARCHIVE_EXTENSIONS = setOf(
-        "zip", "cbz", "jar", "apk",
+        // Pas d'APK : un toucher doit proposer l'installation (l'inspecteur couvre son contenu).
+        "zip", "cbz", "jar",
         "tar", "tgz", "tbz2", "txz",
         "gz", "bz2", "xz",
         "7z", "rar",
@@ -64,8 +65,12 @@ object FsUriScheme {
     fun parseArchivePath(path: FsPath): ArchiveLocation? {
         if (!isArchivePath(path)) return null
         val rest = path.raw.removePrefix(ARCHIVE_PREFIX)
-        val bang = rest.indexOf('!')
-        if (bang <= 0) return ArchiveLocation(rest, "")
+        // Le séparateur est le premier « ! » qui suit un nom d'archive : un dossier « Wow! » reste intact.
+        var bang = rest.indexOf('!')
+        while (bang > 0 && !isBrowsableArchiveName(rest.substring(0, bang))) {
+            bang = rest.indexOf('!', bang + 1)
+        }
+        if (bang <= 0) return ArchiveLocation(rest.removeSuffix("!"), "")
         val local = rest.substring(0, bang)
         val internal = rest.substring(bang + 1).replace('\\', '/').trim('/')
         return ArchiveLocation(local, internal)

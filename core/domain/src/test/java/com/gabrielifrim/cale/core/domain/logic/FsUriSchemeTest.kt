@@ -21,6 +21,17 @@ class FsUriSchemeTest {
     }
 
     @Test
+    fun `un point d'exclamation dans un dossier ne coupe pas le chemin`() {
+        val path = FsUriScheme.buildArchivePath("/storage/emulated/0/Wow!/pack.zip", "a!b/c.txt")
+        val loc = FsUriScheme.parseArchivePath(path)!!
+        assertThat(loc.archiveLocalPath).isEqualTo("/storage/emulated/0/Wow!/pack.zip")
+        assertThat(loc.internalPath).isEqualTo("a!b/c.txt")
+        assertThat(FsUriScheme.parseArchivePath(FsUriScheme.buildArchivePath("/x/Wow!/pack.zip"))!!.archiveLocalPath)
+            .isEqualTo("/x/Wow!/pack.zip")
+        assertThat(FsUriScheme.isBrowsableArchiveName("app-debug.apk")).isFalse()
+    }
+
+    @Test
     fun `reconnait les extensions d'archives et les racines de volumes`() {
         assertThat(FsUriScheme.isBrowsableArchiveName("sauvegarde.tar.gz")).isTrue()
         assertThat(FsUriScheme.isBrowsableArchiveName("pack.7z")).isTrue()

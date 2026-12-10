@@ -41,6 +41,7 @@ enum class OperationError {
     UNSUPPORTED_ARCHIVE,
     INVALID_NAME,
     TRASH_FAILED,
+    FOLDER_TRANSFER_UNSUPPORTED,
     IO,
 }
 

@@ -30,6 +30,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -135,6 +137,8 @@ class ArchiveEngine @Inject constructor() {
         destinationDir: File,
         entryPrefixes: List<String>?,
         availableBytes: () -> Long,
+        /** Décide du sort d'un fichier qui existe déjà : cible finale, ou null pour l'ignorer. */
+        resolveConflict: suspend (desired: File, sizeBytes: Long, mtimeMs: Long) -> File?,
         onProgress: (fileName: String, writtenDelta: Long, filesDone: Int, totalFiles: Int) -> Unit,
     ): List<FsPath> = withContext(Dispatchers.IO) {
         if (!archiveFile.isFile) throw ArchiveOpException(OperationError.ARCHIVE_MISSING, archiveFile.name)
@@ -193,21 +197,24 @@ class ArchiveEngine @Inject constructor() {
                         if (entry.isDirectory) {
                             target.mkdirs()
                         } else {
-                            target.parentFile?.mkdirs()
-                            copyStreamCheckingSpace(
-                                input = object : InputStream() {
-                                    override fun read(): Int = sevenZ.read()
-                                    override fun read(b: ByteArray, off: Int, len: Int): Int = sevenZ.read(b, off, len)
-                                },
-                                target = target,
-                                buf = buf,
-                                mtime = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else 0L,
-                                availableBytes = availableBytes,
-                            ) { delta ->
-                                onProgress(target.name, delta, doneFiles, totalFiles)
+                            val mtime = if (entry.hasLastModifiedDate) entry.lastModifiedDate.time else 0L
+                            val final = resolveConflict(target, entry.size, mtime)
+                            if (final != null) {
+                                copyStreamCheckingSpace(
+                                    input = object : InputStream() {
+                                        override fun read(): Int = sevenZ.read()
+                                        override fun read(b: ByteArray, off: Int, len: Int): Int = sevenZ.read(b, off, len)
+                                    },
+                                    target = final,
+                                    buf = buf,
+                                    mtime = mtime,
+                                    availableBytes = availableBytes,
+                                ) { delta ->
+                                    onProgress(final.name, delta, doneFiles, totalFiles)
+                                }
+                                touched += FsPath(final.absolutePath)
                             }
                             doneFiles++
-                            touched += FsPath(target.absolutePath)
                             onProgress(target.name, 0L, doneFiles, totalFiles)
                         }
                     }
@@ -224,16 +231,16 @@ class ArchiveEngine @Inject constructor() {
                             if (header.isDirectory) {
                                 target.mkdirs()
                             } else {
-                                target.parentFile?.mkdirs()
                                 if (header.fullUnpackSize > availableBytes()) {
                                     throw ArchiveOpException(OperationError.NOT_ENOUGH_SPACE)
                                 }
-                                BufferedOutputStream(FileOutputStream(target), buf.size).use { out ->
-                                    rar.extractFile(header, out)
+                                val mtime = header.mTime?.time ?: 0L
+                                val final = resolveConflict(target, header.fullUnpackSize, mtime)
+                                if (final != null) {
+                                    writeViaTemp(final, mtime) { out -> rar.extractFile(header, out) }
+                                    touched += FsPath(final.absolutePath)
                                 }
-                                header.mTime?.time?.let { if (it > 0L) target.setLastModified(it) }
                                 doneFiles++
-                                touched += FsPath(target.absolutePath)
                                 onProgress(target.name, header.fullUnpackSize.coerceAtLeast(0L), doneFiles, totalFiles)
                             }
                         }
@@ -244,18 +251,21 @@ class ArchiveEngine @Inject constructor() {
             ArchiveKind.SINGLE_GZ, ArchiveKind.SINGLE_BZ2, ArchiveKind.SINGLE_XZ -> {
                 val outName = stripArchiveExtension(archiveFile.name).ifEmpty { "${archiveFile.name}.out" }
                 val target = resolveSafeTarget(baseDir, baseCanonical, outName)
-                openSingleCompressor(archiveFile, kind).use { input ->
-                    copyStreamCheckingSpace(
-                        input = input,
-                        target = target,
-                        buf = buf,
-                        mtime = archiveFile.lastModified(),
-                        availableBytes = availableBytes,
-                    ) { delta ->
-                        onProgress(target.name, delta, 0, 1)
+                val final = resolveConflict(target, -1L, archiveFile.lastModified())
+                if (final != null) {
+                    openSingleCompressor(archiveFile, kind).use { input ->
+                        copyStreamCheckingSpace(
+                            input = input,
+                            target = final,
+                            buf = buf,
+                            mtime = archiveFile.lastModified(),
+                            availableBytes = availableBytes,
+                        ) { delta ->
+                            onProgress(final.name, delta, 0, 1)
+                        }
                     }
+                    touched += FsPath(final.absolutePath)
                 }
-                touched += FsPath(target.absolutePath)
                 onProgress(target.name, 0L, 1, 1)
             }
             else -> {
@@ -269,18 +279,21 @@ class ArchiveEngine @Inject constructor() {
                             if (entry.isDirectory) {
                                 target.mkdirs()
                             } else {
-                                target.parentFile?.mkdirs()
-                                copyStreamCheckingSpace(
-                                    input = stream,
-                                    target = target,
-                                    buf = buf,
-                                    mtime = entry.lastModifiedDate?.time ?: 0L,
-                                    availableBytes = availableBytes,
-                                ) { delta ->
-                                    onProgress(target.name, delta, doneFiles, totalFiles)
+                                val mtime = entry.lastModifiedDate?.time ?: 0L
+                                val final = resolveConflict(target, entry.size, mtime)
+                                if (final != null) {
+                                    copyStreamCheckingSpace(
+                                        input = stream,
+                                        target = final,
+                                        buf = buf,
+                                        mtime = mtime,
+                                        availableBytes = availableBytes,
+                                    ) { delta ->
+                                        onProgress(final.name, delta, doneFiles, totalFiles)
+                                    }
+                                    touched += FsPath(final.absolutePath)
                                 }
                                 doneFiles++
-                                touched += FsPath(target.absolutePath)
                                 onProgress(target.name, 0L, doneFiles, totalFiles)
                             }
                         }
@@ -390,23 +403,48 @@ class ArchiveEngine @Inject constructor() {
         onChunk: (Long) -> Unit,
     ) {
         var bytesSinceSpaceCheck = 0L
-        BufferedOutputStream(FileOutputStream(target), buf.size).use { out ->
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val read = input.read(buf)
-                if (read <= 0) break
-                bytesSinceSpaceCheck += read
-                if (bytesSinceSpaceCheck >= 8L * 1024 * 1024) {
-                    bytesSinceSpaceCheck = 0L
-                    if (availableBytes() < 4L * 1024 * 1024) {
-                        throw ArchiveOpException(OperationError.NOT_ENOUGH_SPACE)
+        val tmp = tempFor(target)
+        try {
+            BufferedOutputStream(FileOutputStream(tmp), buf.size).use { out ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val read = input.read(buf)
+                    if (read <= 0) break
+                    bytesSinceSpaceCheck += read
+                    if (bytesSinceSpaceCheck >= 8L * 1024 * 1024) {
+                        bytesSinceSpaceCheck = 0L
+                        if (availableBytes() < 4L * 1024 * 1024) {
+                            throw ArchiveOpException(OperationError.NOT_ENOUGH_SPACE)
+                        }
                     }
+                    out.write(buf, 0, read)
+                    onChunk(read.toLong())
                 }
-                out.write(buf, 0, read)
-                onChunk(read.toLong())
             }
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
         }
         if (mtime > 0L) target.setLastModified(mtime)
+    }
+
+    /** Le fichier final n'apparaît (ou n'est remplacé) qu'une fois entièrement écrit. */
+    private fun writeViaTemp(target: File, mtime: Long, write: (java.io.OutputStream) -> Unit) {
+        val tmp = tempFor(target)
+        try {
+            BufferedOutputStream(FileOutputStream(tmp)).use(write)
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (t: Throwable) {
+            runCatching { tmp.delete() }
+            throw t
+        }
+        if (mtime > 0L) target.setLastModified(mtime)
+    }
+
+    private fun tempFor(target: File): File {
+        target.parentFile?.mkdirs()
+        return File(target.parentFile, ".${target.name}.cale_part")
     }
 
     private fun resolveSafeTarget(baseDir: File, baseCanonical: String, entryName: String): File {

@@ -238,8 +238,9 @@ class LocalFileInspectionRepository @Inject constructor(
                         }
                     }
                 }
-            } catch (_: Exception) {
-                // Dossiers protégés (ex. Android/data sans Shizuku) ignorés proprement.
+            } catch (e: Exception) {
+                // Dossiers protégés (ex. Android/data sans Shizuku) ignorés proprement ; l'annulation remonte.
+                if (e is kotlinx.coroutines.CancellationException) throw e
             }
         }
 

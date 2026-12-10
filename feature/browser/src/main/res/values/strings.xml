@@ -130,6 +130,7 @@
     <string name="browser_op_error_unsupported_archive">format d’archive non pris en charge ou chiffré : %1$s</string>
     <string name="browser_op_error_invalid_name">nom d’archive invalide « %1$s »</string>
     <string name="browser_op_busy_notice">Une opération est déjà en cours. Patiente ou annule-la d’abord.</string>
+    <string name="browser_op_error_folder_transfer">les dossiers ne se transfèrent pas encore avec un support USB ou SAF, non copiés : %1$s</string>
     <plurals name="browser_op_error_trash">
         <item quantity="one">%1$d élément n’a pas pu être mis à la corbeille</item>
         <item quantity="many">%1$d d’éléments n’ont pas pu être mis à la corbeille</item>

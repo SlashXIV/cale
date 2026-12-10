@@ -153,6 +153,7 @@ class LocalFileOperationsRepository @Inject constructor(
         // Deux passes via noms temporaires uniques : permet les permutations croisées (A↔B) sans collision.
         val token = UUID.randomUUID().toString().take(8)
         val staged = mutableListOf<Triple<File, File, File>>()
+        val renamed = mutableSetOf<File>()
         try {
             for ((idx, pair) in effective.withIndex()) {
                 val src = File(pair.first.raw)
@@ -165,6 +166,7 @@ class LocalFileOperationsRepository @Inject constructor(
             val touched = mutableListOf<FsPath>()
             for ((src, tmp, finalDst) in staged) {
                 Files.move(tmp.toPath(), finalDst.toPath())
+                renamed += finalDst
                 touched += FsPath(src.absolutePath)
                 touched += FsPath(finalDst.absolutePath)
             }
@@ -172,9 +174,11 @@ class LocalFileOperationsRepository @Inject constructor(
             bumpCompletedTick()
             QuickOpResult.Success
         } catch (_: Exception) {
-            for ((src, tmp, _) in staged) {
-                if (tmp.exists() && !src.exists()) {
-                    runCatching { Files.move(tmp.toPath(), src.toPath()) }
+            // Rollback complet : les éléments déjà renommés en 2e passe reprennent aussi leur nom d'origine.
+            for ((src, tmp, finalDst) in staged.asReversed()) {
+                val current = if (finalDst in renamed) finalDst else tmp
+                if (current.exists() && !src.exists()) {
+                    runCatching { Files.move(current.toPath(), src.toPath()) }
                 }
             }
             QuickOpResult.Failure(QuickOpError.IO_ERROR)
@@ -297,6 +301,9 @@ class LocalFileOperationsRepository @Inject constructor(
                     destinationDir = baseDest,
                     entryPrefixes = entryPrefixes,
                     availableBytes = { availableBytes(baseDest) },
+                    resolveConflict = { desired, size, mtime ->
+                        resolveTargetForConflict(desired, size, mtime, isDirectory = false, ctx = ctx)
+                    },
                 ) { fileName, delta, filesDone, totalFiles ->
                     if (totalFiles > 0) ctx.updateTotal(totalFiles, 0L)
                     if (delta > 0L) ctx.addBytes(delta)
@@ -658,6 +665,7 @@ class LocalFileOperationsRepository @Inject constructor(
         val buf = ByteArray(BUFFER_SIZE)
         ctx.updateTotal(sources.size, 0L)
         val touched = mutableListOf<FsPath>()
+        val skippedFolders = mutableListOf<String>()
         for ((index, src) in sources.withIndex()) {
             currentCoroutineContext().ensureActive()
             val name = if (FsUriScheme.isSafPath(src)) {
@@ -671,8 +679,14 @@ class LocalFileOperationsRepository @Inject constructor(
             } else {
                 val f = File(src.raw)
                 if (f.isFile) FileInputStream(f) else null
-            } ?: continue
+            }
+            if (input == null) {
+                // shortcut: les dossiers ne passent pas encore entre SAF et stockage local ; transfert récursif à écrire.
+                skippedFolders += name
+                continue
+            }
 
+            var partialLocal: File? = null
             val output = if (FsUriScheme.isSafPath(destinationDir)) {
                 safDelegate.createAndOpenOutputStream(destinationDir, name)
             } else {
@@ -682,24 +696,31 @@ class LocalFileOperationsRepository @Inject constructor(
                     File(dstDir, it).exists()
                 }
                 val outFile = File(dstDir, outName)
-                touched += FsPath(outFile.absolutePath)
+                partialLocal = outFile
                 FileOutputStream(outFile)
             } ?: run {
                 input.close()
                 throw OperationFailure(OperationError.IO, name)
             }
 
-            input.use { ins ->
-                output.use { outs ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val n = ins.read(buf)
-                        if (n <= 0) break
-                        outs.write(buf, 0, n)
-                        ctx.addBytes(n.toLong())
+            try {
+                input.use { ins ->
+                    output.use { outs ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val n = ins.read(buf)
+                            if (n <= 0) break
+                            outs.write(buf, 0, n)
+                            ctx.addBytes(n.toLong())
+                        }
                     }
                 }
+            } catch (t: Throwable) {
+                // Un fichier tronqué ne doit pas rester sur un disque local (shortcut: côté SAF, le document créé reste).
+                partialLocal?.delete()
+                throw t
             }
+            partialLocal?.let { touched += FsPath(it.absolutePath) }
             if (isMove) {
                 if (FsUriScheme.isSafPath(src)) {
                     safDelegate.delete(src)
@@ -710,6 +731,9 @@ class LocalFileOperationsRepository @Inject constructor(
             ctx.report(currentFileName = name, processedFiles = index + 1)
         }
         if (touched.isNotEmpty()) mediaNotifier.notifyPaths(touched)
+        if (skippedFolders.isNotEmpty()) {
+            throw OperationFailure(OperationError.FOLDER_TRANSFER_UNSUPPORTED, skippedFolders.joinToString(", "))
+        }
     }
 
     private fun availableBytes(dir: File): Long =
