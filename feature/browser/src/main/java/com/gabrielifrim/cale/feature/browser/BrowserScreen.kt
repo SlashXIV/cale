@@ -40,6 +40,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -61,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -218,6 +221,9 @@ fun BrowserScreen(
                     onSelectAll = viewModel::selectAllVisible,
                 )
             } else {
+                // À grande police, le titre quitte la barre (où il ne tiendrait qu'abrégé) pour sa propre ligne.
+                val titleOnOwnLine = LocalDensity.current.fontScale >= 1.4f
+                val folderTitle = folderDisplayName(state.currentPath, internalLabel, safLabel)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -228,13 +234,20 @@ fun BrowserScreen(
                         contentDescription = stringResource(R.string.browser_back),
                         onClick = { if (!viewModel.navigateUp()) onBackToHome() },
                     )
-                    BasicText(
-                        text = folderDisplayName(state.currentPath, internalLabel, safLabel),
-                        style = typography.title.copy(color = colors.ink),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    if (titleOnOwnLine) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    } else {
+                        BasicText(
+                            text = folderTitle,
+                            style = typography.title.copy(color = colors.ink),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            // Coincé entre Retour et quatre actions, « Download » était coupé à police 1,0 :
+                            // le titre réduit d'abord sa taille, et ne s'abrège qu'en dernier recours.
+                            autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = typography.title.fontSize),
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                        )
+                    }
                     if (!state.isArchiveMode) {
                         CaleIconButton(
                             icon = CaleIcons.AddFolder,
@@ -265,6 +278,15 @@ fun BrowserScreen(
                         icon = CaleIcons.Sort,
                         contentDescription = stringResource(R.string.browser_open_sort),
                         onClick = { viewModel.openSortSheet(true) },
+                    )
+                }
+                if (titleOnOwnLine) {
+                    BasicText(
+                        text = folderTitle,
+                        style = typography.title.copy(color = colors.ink),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().semantics { heading() },
                     )
                 }
             }
