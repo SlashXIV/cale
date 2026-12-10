@@ -9,10 +9,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.gabrielifrim.cale.core.domain.model.AppSettings
+import com.gabrielifrim.cale.core.domain.model.BrowserTab
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
 import com.gabrielifrim.cale.core.domain.model.FolderDisplayPrefs
 import com.gabrielifrim.cale.core.domain.model.FsPath
 import com.gabrielifrim.cale.core.domain.model.MotionPreference
+import com.gabrielifrim.cale.core.domain.model.SafTreeRoot
 import com.gabrielifrim.cale.core.domain.model.SortDirection
 import com.gabrielifrim.cale.core.domain.model.SortField
 import com.gabrielifrim.cale.core.domain.model.SortSpec
@@ -22,10 +24,18 @@ import com.gabrielifrim.cale.core.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private val Context.caleDataStore: DataStore<Preferences> by preferencesDataStore(name = "cale_prefs")
+
+@Serializable
+private data class PersistedTab(val id: String, val path: String)
+
+@Serializable
+private data class PersistedSafRoot(val treeUri: String, val label: String)
 
 @Singleton
 class DataStoreSettingsRepository @Inject constructor(
@@ -37,6 +47,10 @@ class DataStoreSettingsRepository @Inject constructor(
     private val keyHaptics = booleanPreferencesKey("haptics")
     private val keyShowHidden = booleanPreferencesKey("show_hidden")
     private val keyFavorites = stringSetPreferencesKey("pinned_favorites")
+    private val keyTabsJson = stringPreferencesKey("browser_tabs_json")
+    private val keyActiveTabId = stringPreferencesKey("active_tab_id")
+    private val keySafRootsJson = stringPreferencesKey("saf_roots_json")
+    private val json = Json { ignoreUnknownKeys = true }
 
     override val settings: Flow<AppSettings> = context.caleDataStore.data.map { prefs ->
         AppSettings(
@@ -54,6 +68,24 @@ class DataStoreSettingsRepository @Inject constructor(
                 val path = FsPath(raw)
                 FavoriteFolder(path = path, label = path.fileName, isPinnedDefault = false)
             }
+    }
+
+    override val browserTabs: Flow<List<BrowserTab>> = context.caleDataStore.data.map { prefs ->
+        val raw = prefs[keyTabsJson] ?: return@map emptyList()
+        runCatching {
+            json.decodeFromString<List<PersistedTab>>(raw).map { BrowserTab(it.id, FsPath(it.path)) }
+        }.getOrDefault(emptyList())
+    }
+
+    override val activeTabId: Flow<String?> = context.caleDataStore.data.map { prefs ->
+        prefs[keyActiveTabId]
+    }
+
+    override val safRoots: Flow<List<SafTreeRoot>> = context.caleDataStore.data.map { prefs ->
+        val raw = prefs[keySafRootsJson] ?: return@map emptyList()
+        runCatching {
+            json.decodeFromString<List<PersistedSafRoot>>(raw).map { SafTreeRoot(it.treeUri, it.label) }
+        }.getOrDefault(emptyList())
     }
 
     override fun folderPrefs(path: FsPath): Flow<FolderDisplayPrefs> =
@@ -102,6 +134,35 @@ class DataStoreSettingsRepository @Inject constructor(
                 next.remove(folder.path.raw)
             }
             prefs[keyFavorites] = next
+        }
+    }
+
+    override suspend fun saveBrowserTabs(tabs: List<BrowserTab>, activeId: String?) {
+        context.caleDataStore.edit { prefs ->
+            prefs[keyTabsJson] = json.encodeToString(tabs.map { PersistedTab(it.id, it.path.raw) })
+            if (activeId != null) {
+                prefs[keyActiveTabId] = activeId
+            } else {
+                prefs.remove(keyActiveTabId)
+            }
+        }
+    }
+
+    override suspend fun addSafRoot(root: SafTreeRoot) {
+        context.caleDataStore.edit { prefs ->
+            val current = prefs[keySafRootsJson]?.let {
+                runCatching { json.decodeFromString<List<PersistedSafRoot>>(it) }.getOrNull()
+            }.orEmpty().filterNot { it.treeUri == root.treeUri }
+            prefs[keySafRootsJson] = json.encodeToString(current + PersistedSafRoot(root.treeUri, root.label))
+        }
+    }
+
+    override suspend fun removeSafRoot(treeUri: String) {
+        context.caleDataStore.edit { prefs ->
+            val current = prefs[keySafRootsJson]?.let {
+                runCatching { json.decodeFromString<List<PersistedSafRoot>>(it) }.getOrNull()
+            }.orEmpty().filterNot { it.treeUri == treeUri }
+            prefs[keySafRootsJson] = json.encodeToString(current)
         }
     }
 

@@ -141,12 +141,25 @@ fun CaleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = true,
+    enabled: Boolean = true,
 ) {
     val colors = CaleTheme.colors
     val haptics = CaleTheme.haptics
-    val bg = if (primary) colors.accent else colors.surface2
-    val fg = if (primary) colors.onAccent else colors.ink
-    val border = if (primary) colors.accent else colors.edge
+    val bg = when {
+        !enabled -> colors.recess
+        primary -> colors.accent
+        else -> colors.surface2
+    }
+    val fg = when {
+        !enabled -> colors.dim
+        primary -> colors.onAccent
+        else -> colors.ink
+    }
+    val border = when {
+        !enabled -> colors.edgeSubtle
+        primary -> colors.accent
+        else -> colors.edge
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -156,7 +169,7 @@ fun CaleButton(
             .background(bg)
             .border(1.dp, border, CaleRadius.Inner)
             .semantics { role = Role.Button }
-            .clickable {
+            .clickable(enabled = enabled) {
                 haptics.tick()
                 onClick()
             }

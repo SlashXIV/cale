@@ -4,14 +4,18 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gabrielifrim.cale.core.domain.logic.FsUriScheme
 import com.gabrielifrim.cale.core.domain.logic.NaturalFileComparator
 import com.gabrielifrim.cale.core.domain.logic.PathSafetyGuard
+import com.gabrielifrim.cale.core.domain.model.ApkInspectInfo
+import com.gabrielifrim.cale.core.domain.model.BrowserTab
 import com.gabrielifrim.cale.core.domain.model.ClipboardMode
 import com.gabrielifrim.cale.core.domain.model.ClipboardState
 import com.gabrielifrim.cale.core.domain.model.ConflictDecision
 import com.gabrielifrim.cale.core.domain.model.DirectoryError
 import com.gabrielifrim.cale.core.domain.model.DirectoryListingResult
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
+import com.gabrielifrim.cale.core.domain.model.FileChecksums
 import com.gabrielifrim.cale.core.domain.model.FileNode
 import com.gabrielifrim.cale.core.domain.model.FolderDisplayPrefs
 import com.gabrielifrim.cale.core.domain.model.FsPath
@@ -20,6 +24,7 @@ import com.gabrielifrim.cale.core.domain.model.QuickOpError
 import com.gabrielifrim.cale.core.domain.model.QuickOpResult
 import com.gabrielifrim.cale.core.domain.model.SortSpec
 import com.gabrielifrim.cale.core.domain.model.ViewMode
+import com.gabrielifrim.cale.core.domain.repository.FileInspectionRepository
 import com.gabrielifrim.cale.core.domain.repository.FileOperationsRepository
 import com.gabrielifrim.cale.core.domain.repository.FileSystemRepository
 import com.gabrielifrim.cale.core.domain.repository.SettingsRepository
@@ -34,9 +39,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 sealed interface BrowserInputSheet {
@@ -48,6 +55,8 @@ sealed interface BrowserInputSheet {
 @Immutable
 data class BrowserUiState(
     val currentPath: FsPath = FsPath("/storage/emulated/0"),
+    val tabs: List<BrowserTab> = emptyList(),
+    val activeTabId: String? = null,
     val allNodes: List<FileNode> = emptyList(),
     val visibleNodes: List<FileNode> = emptyList(),
     val filterQuery: String = "",
@@ -63,15 +72,26 @@ data class BrowserUiState(
     val showSortSheet: Boolean = false,
     val inputSheet: BrowserInputSheet? = null,
     val inputError: QuickOpError? = null,
+    val showBatchRenameSheet: Boolean = false,
+    val inspectNode: FileNode? = null,
+    val inspectChecksums: FileChecksums? = null,
+    val inspectChecksumsLoading: Boolean = false,
+    val inspectApkInfo: ApkInspectInfo? = null,
+    val inspectApkLoading: Boolean = false,
+    val showBusyNotice: Boolean = false,
     val openFailedMessage: Boolean = false,
     val activeOperation: OperationProgress? = null,
     val clipboard: ClipboardState? = null,
 ) {
     val isSelectionMode: Boolean get() = selectedPaths.isNotEmpty()
+    val isArchiveMode: Boolean get() = FsUriScheme.isArchivePath(currentPath)
+    val isSafMode: Boolean get() = FsUriScheme.isSafPath(currentPath)
     val displayedNodes: List<FileNode>
         get() = if (isRecursiveSearch && filterQuery.isNotBlank()) recursiveResults else visibleNodes
     val selectedBytes: Long
         get() = allNodes.filter { it.path in selectedPaths }.sumOf { it.sizeBytes }
+    val selectedNodesOrdered: List<FileNode>
+        get() = displayedNodes.filter { it.path in selectedPaths }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -81,6 +101,7 @@ class BrowserViewModel @Inject constructor(
     private val fsRepository: FileSystemRepository,
     private val settingsRepository: SettingsRepository,
     private val operationsRepository: FileOperationsRepository,
+    private val inspectionRepository: FileInspectionRepository,
     val fileLauncher: AndroidFileLauncher,
     val thumbnailLoader: ThumbnailLoader,
 ) : ViewModel() {
@@ -106,6 +127,16 @@ class BrowserViewModel @Inject constructor(
             operationsRepository.operationCompletedTick.collect { tick ->
                 if (tick > 0L) refresh()
             }
+        }
+        viewModelScope.launch {
+            operationsRepository.busyEvents.collectLatest {
+                _state.update { it.copy(showBusyNotice = true) }
+                delay(3200L)
+                _state.update { it.copy(showBusyNotice = false) }
+            }
+        }
+        viewModelScope.launch {
+            initPersistedTabs()
         }
 
         viewModelScope.launch {
@@ -177,12 +208,95 @@ class BrowserViewModel @Inject constructor(
         searchTrigger.value = SearchTrigger("", false)
         savedStateHandle[KEY_PATH] = path.raw
         pathFlow.value = path
+        updateActiveTabPath(path)
+    }
+
+    fun switchTab(tabId: String) {
+        val tab = _state.value.tabs.firstOrNull { it.id == tabId } ?: return
+        _state.update { it.copy(activeTabId = tabId) }
+        openPath(tab.path)
+        persistTabs()
+    }
+
+    fun addTab() {
+        val current = _state.value.currentPath
+        val nextId = UUID.randomUUID().toString().take(8)
+        val newTab = BrowserTab(id = nextId, path = current)
+        _state.update { it.copy(tabs = it.tabs + newTab, activeTabId = nextId) }
+        persistTabs()
+    }
+
+    fun closeTab(tabId: String) {
+        val tabs = _state.value.tabs
+        if (tabs.size <= 1) return
+        val idx = tabs.indexOfFirst { it.id == tabId }
+        if (idx < 0) return
+        val remaining = tabs.filterNot { it.id == tabId }
+        val wasActive = _state.value.activeTabId == tabId
+        val nextActive = if (wasActive) {
+            remaining[idx.coerceAtMost(remaining.lastIndex)]
+        } else {
+            remaining.firstOrNull { it.id == _state.value.activeTabId } ?: remaining.first()
+        }
+        _state.update { it.copy(tabs = remaining, activeTabId = nextActive.id) }
+        if (wasActive) {
+            openPath(nextActive.path)
+        }
+        persistTabs()
+    }
+
+    private suspend fun initPersistedTabs() {
+        val initialPath = pathFlow.value
+        val saved = settingsRepository.browserTabs.first()
+        val savedActive = settingsRepository.activeTabId.first()
+        if (saved.isEmpty()) {
+            val tab = BrowserTab(id = UUID.randomUUID().toString().take(8), path = initialPath)
+            _state.update { it.copy(tabs = listOf(tab), activeTabId = tab.id) }
+            settingsRepository.saveBrowserTabs(listOf(tab), tab.id)
+        } else {
+            val existingForPath = saved.firstOrNull { it.path == initialPath }
+            if (existingForPath != null) {
+                _state.update { it.copy(tabs = saved, activeTabId = existingForPath.id) }
+                settingsRepository.saveBrowserTabs(saved, existingForPath.id)
+            } else {
+                val targetId = savedActive?.takeIf { id -> saved.any { it.id == id } } ?: saved.first().id
+                val updated = saved.map { if (it.id == targetId) it.copy(path = initialPath) else it }
+                _state.update { it.copy(tabs = updated, activeTabId = targetId) }
+                settingsRepository.saveBrowserTabs(updated, targetId)
+            }
+        }
+    }
+
+    private fun updateActiveTabPath(path: FsPath) {
+        val activeId = _state.value.activeTabId ?: return
+        val updated = _state.value.tabs.map { if (it.id == activeId) it.copy(path = path) else it }
+        _state.update { it.copy(tabs = updated) }
+        persistTabs()
+    }
+
+    private fun persistTabs() {
+        val tabs = _state.value.tabs
+        val active = _state.value.activeTabId
+        if (tabs.isNotEmpty()) {
+            viewModelScope.launch { settingsRepository.saveBrowserTabs(tabs, active) }
+        }
     }
 
     fun navigateUp(): Boolean {
         val current = pathFlow.value
+        if (FsUriScheme.isArchivePath(current)) {
+            val parent = FsUriScheme.archiveParent(current) ?: return false
+            openPath(parent)
+            return true
+        }
+        if (FsUriScheme.isSafPath(current)) {
+            return false
+        }
+        if (FsUriScheme.isStorageVolumeRoot(current)) {
+            return false
+        }
         val parent = current.parent ?: return false
-        if (current.raw == "/storage/emulated/0" || parent.raw == "/storage/emulated" || parent.raw == "/storage") {
+        if (parent.raw == "/storage/emulated" || parent.raw == "/storage") {
             return false
         }
         openPath(parent)
@@ -215,6 +329,14 @@ class BrowserViewModel @Inject constructor(
             val next = cur.selectedPaths.toMutableSet()
             if (!next.add(path)) next.remove(path)
             cur.copy(selectedPaths = next, selectedNodeForSheet = null)
+        }
+    }
+
+    fun setPathSelected(path: FsPath, selected: Boolean) {
+        _state.update { cur ->
+            val next = cur.selectedPaths.toMutableSet()
+            val changed = if (selected) next.add(path) else next.remove(path)
+            if (changed) cur.copy(selectedPaths = next, selectedNodeForSheet = null) else cur
         }
     }
 
@@ -279,6 +401,101 @@ class BrowserViewModel @Inject constructor(
     fun unzipNode(node: FileNode) {
         _state.update { it.copy(selectedNodeForSheet = null) }
         operationsRepository.startUnzip(node.path, pathFlow.value)
+    }
+
+    fun extractCurrentArchiveAll() {
+        val loc = FsUriScheme.parseArchivePath(pathFlow.value) ?: return
+        val destDir = FsPath(loc.archiveLocalPath).parent ?: return
+        operationsRepository.startUnzip(FsPath(loc.archiveLocalPath), destDir, entryPrefixes = null)
+    }
+
+    fun extractArchiveEntry(node: FileNode) {
+        val loc = FsUriScheme.parseArchivePath(node.path) ?: return
+        val destDir = FsPath(loc.archiveLocalPath).parent ?: return
+        _state.update { it.copy(selectedNodeForSheet = null) }
+        operationsRepository.startUnzip(
+            archivePath = FsPath(loc.archiveLocalPath),
+            destinationDir = destDir,
+            entryPrefixes = listOf(loc.internalPath),
+        )
+    }
+
+    fun openBatchRenameSheet() {
+        if (_state.value.selectedPaths.isNotEmpty()) {
+            _state.update { it.copy(showBatchRenameSheet = true) }
+        }
+    }
+
+    fun dismissBatchRenameSheet() {
+        _state.update { it.copy(showBatchRenameSheet = false) }
+    }
+
+    fun submitBatchRename(renames: List<Pair<FsPath, String>>) {
+        viewModelScope.launch {
+            when (operationsRepository.batchRename(renames)) {
+                QuickOpResult.Success -> {
+                    _state.update { it.copy(showBatchRenameSheet = false, selectedPaths = emptySet()) }
+                }
+                is QuickOpResult.Failure -> {
+                    _state.update { it.copy(showBatchRenameSheet = false) }
+                }
+            }
+        }
+    }
+
+    fun openInspectSheet(node: FileNode) {
+        _state.update {
+            it.copy(
+                selectedNodeForSheet = null,
+                inspectNode = node,
+                inspectChecksums = null,
+                inspectChecksumsLoading = false,
+                inspectApkInfo = null,
+                inspectApkLoading = false,
+            )
+        }
+    }
+
+    fun dismissInspectSheet() {
+        _state.update {
+            it.copy(
+                inspectNode = null,
+                inspectChecksums = null,
+                inspectChecksumsLoading = false,
+                inspectApkInfo = null,
+                inspectApkLoading = false,
+            )
+        }
+    }
+
+    fun computeInspectChecksums() {
+        val node = _state.value.inspectNode ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(inspectChecksumsLoading = true) }
+            val result = inspectionRepository.computeChecksums(node.path)
+            _state.update { cur ->
+                if (cur.inspectNode?.path == node.path) {
+                    cur.copy(inspectChecksums = result, inspectChecksumsLoading = false)
+                } else {
+                    cur
+                }
+            }
+        }
+    }
+
+    fun loadInspectApk() {
+        val node = _state.value.inspectNode ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(inspectApkLoading = true) }
+            val result = inspectionRepository.inspectApk(node.path)
+            _state.update { cur ->
+                if (cur.inspectNode?.path == node.path) {
+                    cur.copy(inspectApkInfo = result, inspectApkLoading = false)
+                } else {
+                    cur
+                }
+            }
+        }
     }
 
     fun openNewFolderSheet() {

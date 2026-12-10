@@ -127,7 +127,9 @@
     <string name="browser_op_error_space">espace libre insuffisant sur le volume cible</string>
     <string name="browser_op_error_archive_missing">l’archive « %1$s » est introuvable</string>
     <string name="browser_op_error_unsafe_entry">entrée d’archive refusée car elle sortirait du dossier : %1$s</string>
+    <string name="browser_op_error_unsupported_archive">format d’archive non pris en charge ou chiffré : %1$s</string>
     <string name="browser_op_error_invalid_name">nom d’archive invalide « %1$s »</string>
+    <string name="browser_op_busy_notice">Une opération est déjà en cours. Patiente ou annule-la d’abord.</string>
     <plurals name="browser_op_error_trash">
         <item quantity="one">%1$d élément n’a pas pu être mis à la corbeille</item>
         <item quantity="many">%1$d d’éléments n’ont pas pu être mis à la corbeille</item>
@@ -152,4 +154,87 @@
     <string name="trash_confirm_delete_title">Supprimer définitivement</string>
     <string name="trash_confirm_delete_body">« %1$s » sera supprimé définitivement, sans retour possible.</string>
     <string name="trash_delete_forever_btn">Supprimer</string>
+
+    <string name="browser_tab_add_cd">Nouvel onglet</string>
+    <string name="browser_tab_close_cd">Fermer l’onglet %1$s</string>
+    <string name="browser_analyze_folder_cd">Pesée de cale de ce dossier</string>
+    <string name="browser_selection_batch_rename">Lot</string>
+    <string name="browser_archive_readonly">Archive (lecture seule)</string>
+    <string name="browser_archive_extract_all">Extraire tout</string>
+    <string name="browser_archive_extract_item">Extraire cet élément</string>
+    <string name="browser_action_read_text">Lire dans Cale</string>
+    <string name="browser_action_inspect">Empreintes &amp; infos</string>
+    <string name="browser_action_inspect_apk">Inspecter l’APK</string>
+    <string name="browser_saf_label">USB / SAF</string>
+
+    <string name="batch_rename_title">Renommage par lots</string>
+    <string name="batch_rename_search_hint">Rechercher</string>
+    <string name="batch_rename_replace_hint">Remplacer par</string>
+    <string name="batch_rename_prefix_hint">Préfixe</string>
+    <string name="batch_rename_suffix_hint">Suffixe</string>
+    <string name="batch_rename_regex">Regex</string>
+    <string name="batch_rename_numbering">Numéroter</string>
+    <string name="batch_rename_case_same">Casse</string>
+    <string name="batch_rename_case_lower">abc</string>
+    <string name="batch_rename_case_upper">ABC</string>
+    <string name="batch_rename_regex_error">Expression régulière invalide.</string>
+    <string name="batch_rename_preview_none">Aucune modification</string>
+    <plurals name="batch_rename_preview_changed">
+        <item quantity="one">%1$d élément renommé</item>
+        <item quantity="many">%1$d éléments renommés</item>
+        <item quantity="other">%1$d éléments renommés</item>
+    </plurals>
+    <plurals name="batch_rename_more">
+        <item quantity="one">+ %1$d autre</item>
+        <item quantity="many">+ %1$d autres</item>
+        <item quantity="other">+ %1$d autres</item>
+    </plurals>
+    <string name="batch_rename_collision_error">Certains noms entrent en collision ou sont invalides.</string>
+
+    <string name="inspect_tab_checksums">Empreintes</string>
+    <string name="inspect_tab_apk">Paquet APK</string>
+    <string name="inspect_checksums_loading">Calcul des empreintes en cours…</string>
+    <string name="inspect_checksums_unavailable">Impossible de calculer les empreintes de ce fichier.</string>
+    <string name="inspect_hash_sha256">SHA-256</string>
+    <string name="inspect_hash_sha1">SHA-1</string>
+    <string name="inspect_hash_md5">MD5</string>
+    <string name="inspect_hash_crc32">CRC32</string>
+    <string name="inspect_hash_sha512">SHA-512</string>
+    <string name="inspect_compare_hint">Coller une empreinte à vérifier…</string>
+    <string name="inspect_compare_match">Correspondance validée.</string>
+    <string name="inspect_compare_mismatch">Aucune empreinte ne correspond.</string>
+    <string name="inspect_apk_loading">Lecture du paquet APK…</string>
+    <string name="inspect_apk_unavailable">Impossible de lire les métadonnées de cet APK.</string>
+    <string name="inspect_apk_app">Application</string>
+    <string name="inspect_apk_package">Identifiant</string>
+    <string name="inspect_apk_version">Version</string>
+    <string name="inspect_apk_sdk">SDK min / cible</string>
+    <string name="inspect_apk_signature">Signature SHA-256</string>
+    <string name="inspect_apk_perms_none">Aucune permission déclarée</string>
+    <plurals name="inspect_apk_perms_count">
+        <item quantity="one">%1$d permission déclarée</item>
+        <item quantity="many">%1$d permissions déclarées</item>
+        <item quantity="other">%1$d permissions déclarées</item>
+    </plurals>
+
+    <string name="viewer_search_hint">Chercher dans le fichier…</string>
+    <string name="viewer_wrap_lines">Retour ligne</string>
+    <string name="viewer_pretty_json">Formater JSON</string>
+    <string name="viewer_truncated_notice">Aperçu limité aux 512 premiers Ko pour préserver la fluidité.</string>
+    <string name="viewer_loading">Lecture du fichier…</string>
+    <string name="viewer_error_read">Impossible de lire ce fichier.</string>
+    <string name="viewer_binary_notice">Ce fichier semble binaire et ne peut pas être affiché comme du texte.</string>
+    <plurals name="viewer_line_count">
+        <item quantity="one">%1$d ligne</item>
+        <item quantity="many">%1$d lignes</item>
+        <item quantity="other">%1$d lignes</item>
+    </plurals>
+
+    <string name="analyzer_title">Pesée de cale</string>
+    <string name="analyzer_scanning">Analyse de l’espace disque…</string>
+    <string name="analyzer_rescan">Relancer l’analyse</string>
+    <string name="analyzer_empty">Aucun fichier mesurable dans ce dossier.</string>
+    <string name="analyzer_open_folder">Ouvrir dans l’explorateur</string>
+    <string name="analyzer_trash_item_cd">Mettre %1$s en corbeille</string>
+    <string name="analyzer_item_size_pct">%1$s · %2$d %%</string>
 </resources>

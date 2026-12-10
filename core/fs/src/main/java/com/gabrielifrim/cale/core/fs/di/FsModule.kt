@@ -1,8 +1,10 @@
 package com.gabrielifrim.cale.core.fs.di
 
+import com.gabrielifrim.cale.core.domain.repository.FileInspectionRepository
 import com.gabrielifrim.cale.core.domain.repository.FileOperationsRepository
 import com.gabrielifrim.cale.core.domain.repository.FileSystemRepository
 import com.gabrielifrim.cale.core.domain.repository.TrashRepository
+import com.gabrielifrim.cale.core.fs.LocalFileInspectionRepository
 import com.gabrielifrim.cale.core.fs.LocalFileOperationsRepository
 import com.gabrielifrim.cale.core.fs.LocalNioFileSystemRepository
 import com.gabrielifrim.cale.core.fs.VolumeTrashRepository
@@ -27,4 +29,8 @@ abstract class FsModule {
     @Binds
     @Singleton
     abstract fun bindTrashRepository(impl: VolumeTrashRepository): TrashRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindFileInspectionRepository(impl: LocalFileInspectionRepository): FileInspectionRepository
 }

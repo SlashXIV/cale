@@ -1,13 +1,19 @@
 package com.gabrielifrim.cale.feature.browser
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,18 +55,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -67,12 +77,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gabrielifrim.cale.core.domain.logic.FileNameEllipsizer
 import com.gabrielifrim.cale.core.domain.logic.FileSizeFormatter
+import com.gabrielifrim.cale.core.domain.logic.FsUriScheme
+import com.gabrielifrim.cale.core.domain.model.BrowserTab
 import com.gabrielifrim.cale.core.domain.model.ClipboardMode
 import com.gabrielifrim.cale.core.domain.model.ClipboardState
 import com.gabrielifrim.cale.core.domain.model.ConflictAction
 import com.gabrielifrim.cale.core.domain.model.ConflictDecision
 import com.gabrielifrim.cale.core.domain.model.ConflictPrompt
 import com.gabrielifrim.cale.core.domain.model.DirectoryError
+import com.gabrielifrim.cale.core.domain.model.FileKind
 import com.gabrielifrim.cale.core.domain.model.FileNode
 import com.gabrielifrim.cale.core.domain.model.FileOpType
 import com.gabrielifrim.cale.core.domain.model.FsPath
@@ -103,6 +116,8 @@ import java.util.Locale
 @Composable
 fun BrowserScreen(
     onBackToHome: () -> Unit,
+    onOpenTextViewer: (FsPath) -> Unit,
+    onOpenAnalyzer: (FsPath) -> Unit,
     viewModel: BrowserViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -112,6 +127,27 @@ fun BrowserScreen(
     val typography = CaleTheme.typography
     val haptics = CaleTheme.haptics
     val dateFormatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, Locale.FRENCH) }
+    val internalLabel = stringResource(R.string.browser_root_internal)
+    val safLabel = stringResource(R.string.browser_saf_label)
+
+    // Demande douce de POST_NOTIFICATIONS sur Android 13+ au démarrage d'un premier transfert.
+    var notifRequestedOnce by remember { mutableStateOf(false) }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(state.activeOperation?.status) {
+        if (!notifRequestedOnce &&
+            state.activeOperation?.status == OperationStatus.RUNNING &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifRequestedOnce = true
+                runCatching { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -123,6 +159,8 @@ fun BrowserScreen(
 
     BackHandler {
         when {
+            state.inspectNode != null -> viewModel.dismissInspectSheet()
+            state.showBatchRenameSheet -> viewModel.dismissBatchRenameSheet()
             state.inputSheet != null -> viewModel.dismissInputSheet()
             state.selectedNodeForSheet != null -> viewModel.selectNodeForSheet(null)
             state.showSortSheet -> viewModel.openSortSheet(false)
@@ -136,19 +174,24 @@ fun BrowserScreen(
 
     val handleOpenNode: (FileNode) -> Unit = { node ->
         haptics.tick()
-        if (state.isSelectionMode) {
-            viewModel.toggleSelection(node.path)
-        } else if (node.isDirectory) {
-            viewModel.openPath(node.path)
-        } else {
-            val opened = viewModel.fileLauncher.openFile(
-                path = node.path,
-                forceChooser = false,
-                chooserTitle = openWithTitle,
-            )
-            if (!opened) {
-                viewModel.selectNodeForSheet(node)
-                viewModel.markOpenFailed()
+        when {
+            state.isSelectionMode -> viewModel.toggleSelection(node.path)
+            node.isDirectory -> viewModel.openPath(node.path)
+            FsUriScheme.isArchivePath(node.path) -> viewModel.selectNodeForSheet(node)
+            FsUriScheme.isLocalPath(node.path) && FsUriScheme.isBrowsableArchiveName(node.name) -> {
+                viewModel.openPath(FsUriScheme.buildArchivePath(node.path.raw))
+            }
+            FsUriScheme.isTextPreviewableName(node.name) -> onOpenTextViewer(node.path)
+            else -> {
+                val opened = viewModel.fileLauncher.openFile(
+                    path = node.path,
+                    forceChooser = false,
+                    chooserTitle = openWithTitle,
+                )
+                if (!opened) {
+                    viewModel.selectNodeForSheet(node)
+                    viewModel.markOpenFailed()
+                }
             }
         }
     }
@@ -185,25 +228,27 @@ fun BrowserScreen(
                         onClick = { if (!viewModel.navigateUp()) onBackToHome() },
                     )
                     BasicText(
-                        text = folderDisplayName(state.currentPath, stringResource(R.string.browser_root_internal)),
+                        text = folderDisplayName(state.currentPath, internalLabel, safLabel),
                         style = typography.title.copy(color = colors.ink),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    CaleIconButton(
-                        icon = CaleIcons.AddFolder,
-                        contentDescription = stringResource(R.string.browser_new_folder_cd),
-                        onClick = viewModel::openNewFolderSheet,
-                    )
-                    CaleIconButton(
-                        icon = CaleIcons.Pin,
-                        contentDescription = stringResource(
-                            if (state.isPinned) R.string.browser_unpin_favorite else R.string.browser_pin_favorite,
-                        ),
-                        active = state.isPinned,
-                        onClick = viewModel::togglePinCurrent,
-                    )
+                    if (!state.isArchiveMode) {
+                        CaleIconButton(
+                            icon = CaleIcons.AddFolder,
+                            contentDescription = stringResource(R.string.browser_new_folder_cd),
+                            onClick = viewModel::openNewFolderSheet,
+                        )
+                        CaleIconButton(
+                            icon = CaleIcons.Pin,
+                            contentDescription = stringResource(
+                                if (state.isPinned) R.string.browser_unpin_favorite else R.string.browser_pin_favorite,
+                            ),
+                            active = state.isPinned,
+                            onClick = viewModel::togglePinCurrent,
+                        )
+                    }
                     CaleIconButton(
                         icon = if (state.displayPrefs.viewMode == ViewMode.LIST) CaleIcons.Grid else CaleIcons.ListView,
                         contentDescription = stringResource(
@@ -223,11 +268,65 @@ fun BrowserScreen(
                 }
             }
 
+            if (state.tabs.isNotEmpty() && !state.isSelectionMode) {
+                BrowserTabStrip(
+                    tabs = state.tabs,
+                    activeTabId = state.activeTabId,
+                    internalLabel = internalLabel,
+                    safLabel = safLabel,
+                    onSelectTab = viewModel::switchTab,
+                    onAddTab = viewModel::addTab,
+                    onCloseTab = viewModel::closeTab,
+                )
+            }
+
             BreadcrumbBar(
                 path = state.currentPath,
-                internalLabel = stringResource(R.string.browser_root_internal),
+                internalLabel = internalLabel,
+                safLabel = safLabel,
                 onNavigate = viewModel::openPath,
             )
+
+            if (state.isArchiveMode) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CaleRadius.Inner)
+                        .background(colors.surface2)
+                        .border(1.dp, colors.semArchive, CaleRadius.Inner)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    CaleIcon(imageVector = CaleIcons.Archive, contentDescription = null, tint = colors.semArchive, size = 18.dp)
+                    BasicText(
+                        text = stringResource(R.string.browser_archive_readonly),
+                        style = typography.body.copy(color = colors.ink),
+                        modifier = Modifier.weight(1f),
+                    )
+                    CaleButton(
+                        text = stringResource(R.string.browser_archive_extract_all),
+                        onClick = viewModel::extractCurrentArchiveAll,
+                        primary = true,
+                    )
+                }
+            }
+
+            if (state.showBusyNotice) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CaleRadius.Inner)
+                        .background(colors.surface2)
+                        .border(1.dp, colors.semArchive, CaleRadius.Inner)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    BasicText(
+                        text = stringResource(R.string.browser_op_busy_notice),
+                        style = typography.body.copy(color = colors.semArchive),
+                    )
+                }
+            }
 
             CaleTextField(
                 value = state.filterQuery,
@@ -342,6 +441,10 @@ fun BrowserScreen(
                                     viewModel.selectNodeForSheet(node)
                                 }
                             },
+                            onSetSelected = { path, selected ->
+                                haptics.tick()
+                                viewModel.setPathSelected(path, selected)
+                            },
                         )
                     }
                     else -> {
@@ -364,10 +467,12 @@ fun BrowserScreen(
                 }
             }
 
-            if (state.isSelectionMode) {
+            if (state.isSelectionMode && !state.isArchiveMode) {
                 SelectionActionBar(
+                    allowBatchRename = !state.isSafMode,
                     onCopy = viewModel::copySelected,
                     onMove = viewModel::moveSelected,
+                    onBatchRename = viewModel::openBatchRenameSheet,
                     onZip = viewModel::openZipSheetForSelection,
                     onTrash = viewModel::trashSelected,
                 )
@@ -393,11 +498,23 @@ fun BrowserScreen(
                     if (sheetNode.isDirectory) {
                         viewModel.selectNodeForSheet(null)
                         viewModel.openPath(sheetNode.path)
+                    } else if (FsUriScheme.isLocalPath(sheetNode.path) && FsUriScheme.isBrowsableArchiveName(sheetNode.name)) {
+                        viewModel.selectNodeForSheet(null)
+                        viewModel.openPath(FsUriScheme.buildArchivePath(sheetNode.path.raw))
                     } else if (viewModel.fileLauncher.openFile(sheetNode.path, false, openWithTitle)) {
                         viewModel.selectNodeForSheet(null)
                     } else {
                         viewModel.markOpenFailed()
                     }
+                },
+                onReadText = {
+                    viewModel.selectNodeForSheet(null)
+                    onOpenTextViewer(sheetNode.path)
+                },
+                onInspect = { viewModel.openInspectSheet(sheetNode) },
+                onAnalyzeFolder = {
+                    viewModel.selectNodeForSheet(null)
+                    onOpenAnalyzer(sheetNode.path)
                 },
                 onOpenWith = {
                     if (viewModel.fileLauncher.openFile(sheetNode.path, true, openWithTitle)) {
@@ -406,7 +523,13 @@ fun BrowserScreen(
                         viewModel.markOpenFailed()
                     }
                 },
-                onExtract = { viewModel.unzipNode(sheetNode) },
+                onExtract = {
+                    if (FsUriScheme.isArchivePath(sheetNode.path)) {
+                        viewModel.extractArchiveEntry(sheetNode)
+                    } else {
+                        viewModel.unzipNode(sheetNode)
+                    }
+                },
                 onRename = { viewModel.openRenameSheet(sheetNode) },
                 onShare = {
                     viewModel.fileLauncher.shareFile(sheetNode.path, shareTitle)
@@ -424,6 +547,29 @@ fun BrowserScreen(
                 error = state.inputError,
                 onSubmit = viewModel::submitInputSheet,
                 onDismiss = viewModel::dismissInputSheet,
+            )
+        }
+
+        if (state.showBatchRenameSheet) {
+            BatchRenameSheet(
+                selectedNodes = state.selectedNodesOrdered,
+                existingNamesInFolder = state.allNodes.map { it.name }.toSet(),
+                onApply = viewModel::submitBatchRename,
+                onDismiss = viewModel::dismissBatchRenameSheet,
+            )
+        }
+
+        val inspectNode = state.inspectNode
+        if (inspectNode != null) {
+            FileInspectSheet(
+                node = inspectNode,
+                checksums = state.inspectChecksums,
+                checksumsLoading = state.inspectChecksumsLoading,
+                apkInfo = state.inspectApkInfo,
+                apkLoading = state.inspectApkLoading,
+                onComputeChecksums = viewModel::computeInspectChecksums,
+                onInspectApk = viewModel::loadInspectApk,
+                onDismiss = viewModel::dismissInspectSheet,
             )
         }
 
@@ -486,9 +632,78 @@ private fun SelectionTopBar(
 }
 
 @Composable
+private fun BrowserTabStrip(
+    tabs: List<BrowserTab>,
+    activeTabId: String?,
+    internalLabel: String,
+    safLabel: String,
+    onSelectTab: (String) -> Unit,
+    onAddTab: () -> Unit,
+    onCloseTab: (String) -> Unit,
+) {
+    val colors = CaleTheme.colors
+    val typography = CaleTheme.typography
+    val scroll = rememberScrollState()
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(scroll),
+    ) {
+        tabs.forEach { tab ->
+            val isActive = tab.id == activeTabId
+            val label = folderDisplayName(tab.path, internalLabel, safLabel)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(CaleRadius.Inner)
+                    .background(if (isActive) colors.surface2 else colors.surface)
+                    .border(1.dp, if (isActive) colors.accent else colors.edgeSubtle, CaleRadius.Inner)
+                    .clickable(role = Role.Tab) { onSelectTab(tab.id) }
+                    .padding(start = 12.dp, end = if (tabs.size > 1) 4.dp else 12.dp, top = 4.dp, bottom = 4.dp),
+            ) {
+                BasicText(
+                    text = label,
+                    style = typography.readout.copy(color = if (isActive) colors.ink else colors.dim),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (tabs.size > 1) {
+                    val closeCd = stringResource(R.string.browser_tab_close_cd, label)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CaleRadius.Control)
+                            .semantics {
+                                this.contentDescription = closeCd
+                                this.role = Role.Button
+                            }
+                            .clickable { onCloseTab(tab.id) },
+                    ) {
+                        CaleIcon(imageVector = CaleIcons.Close, contentDescription = null, tint = colors.dim, size = 14.dp)
+                    }
+                }
+            }
+        }
+        CaleIconButton(
+            icon = CaleIcons.Add,
+            contentDescription = stringResource(R.string.browser_tab_add_cd),
+            onClick = onAddTab,
+        )
+    }
+}
+
+@Composable
 private fun SelectionActionBar(
+    allowBatchRename: Boolean,
     onCopy: () -> Unit,
     onMove: () -> Unit,
+    onBatchRename: () -> Unit,
     onZip: () -> Unit,
     onTrash: () -> Unit,
 ) {
@@ -497,7 +712,7 @@ private fun SelectionActionBar(
     val haptics = CaleTheme.haptics
 
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .clip(CaleRadius.Outer)
@@ -505,12 +720,15 @@ private fun SelectionActionBar(
             .border(1.dp, colors.edge, CaleRadius.Outer)
             .padding(6.dp),
     ) {
-        val actions = listOf(
-            Triple(CaleIcons.Copy, stringResource(R.string.browser_selection_copy), onCopy to false),
-            Triple(CaleIcons.Move, stringResource(R.string.browser_selection_move), onMove to false),
-            Triple(CaleIcons.Archive, stringResource(R.string.browser_selection_zip), onZip to false),
-            Triple(CaleIcons.Trash, stringResource(R.string.browser_selection_trash), onTrash to true),
-        )
+        val actions = buildList {
+            add(Triple(CaleIcons.Copy, stringResource(R.string.browser_selection_copy), onCopy to false))
+            add(Triple(CaleIcons.Move, stringResource(R.string.browser_selection_move), onMove to false))
+            if (allowBatchRename) {
+                add(Triple(CaleIcons.Rename, stringResource(R.string.browser_selection_batch_rename), onBatchRename to false))
+            }
+            add(Triple(CaleIcons.Archive, stringResource(R.string.browser_selection_zip), onZip to false))
+            add(Triple(CaleIcons.Trash, stringResource(R.string.browser_selection_trash), onTrash to true))
+        }
         actions.forEach { (icon, label, pair) ->
             val (cb, isDanger) = pair
             val fg = if (isDanger) colors.danger else colors.ink
@@ -698,6 +916,7 @@ private fun OperationStatusBanner(
                     OperationError.NOT_ENOUGH_SPACE -> stringResource(R.string.browser_op_error_space)
                     OperationError.ARCHIVE_MISSING -> stringResource(R.string.browser_op_error_archive_missing, subject)
                     OperationError.UNSAFE_ARCHIVE_ENTRY -> stringResource(R.string.browser_op_error_unsafe_entry, subject)
+                    OperationError.UNSUPPORTED_ARCHIVE -> stringResource(R.string.browser_op_error_unsupported_archive, subject)
                     OperationError.INVALID_NAME -> stringResource(R.string.browser_op_error_invalid_name, subject)
                     OperationError.TRASH_FAILED -> {
                         val n = subject.toIntOrNull() ?: 0
@@ -762,12 +981,13 @@ private fun FileThumbnailBox(
 private fun BreadcrumbBar(
     path: FsPath,
     internalLabel: String,
+    safLabel: String,
     onNavigate: (FsPath) -> Unit,
 ) {
     val colors = CaleTheme.colors
     val typography = CaleTheme.typography
     val scroll = rememberScrollState()
-    val segments = remember(path, internalLabel) { buildBreadcrumbs(path, internalLabel) }
+    val segments = remember(path, internalLabel, safLabel) { buildBreadcrumbs(path, internalLabel, safLabel) }
 
     LaunchedEffect(segments) {
         scroll.scrollTo(scroll.maxValue)
@@ -822,16 +1042,62 @@ private fun FileListView(
     dateFormatter: DateFormat,
     onNodeClick: (FileNode) -> Unit,
     onNodeLongClick: (FileNode) -> Unit,
+    onSetSelected: (FsPath, Boolean) -> Unit,
 ) {
     val colors = CaleTheme.colors
     val typography = CaleTheme.typography
     val fontScale = LocalDensity.current.fontScale
     val nameBudget = if (fontScale >= 1.5f) 24 else 28
+    val listState = rememberLazyListState()
+
+    val dragSelectModifier = if (isSelectionMode) {
+        Modifier.pointerInput(nodes, selectedPaths) {
+            var dragTargetState = true
+            var lastIndex = -1
+            detectDragGesturesAfterLongPress(
+                onDragStart = { offset ->
+                    val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                        offset.y >= item.offset && offset.y <= item.offset + item.size
+                    }
+                    if (hit != null && hit.index in nodes.indices) {
+                        val node = nodes[hit.index]
+                        dragTargetState = node.path !in selectedPaths
+                        lastIndex = hit.index
+                        onSetSelected(node.path, dragTargetState)
+                    }
+                },
+                onDrag = { change, _ ->
+                    val y = change.position.y
+                    val hit = listState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                        y >= item.offset && y <= item.offset + item.size
+                    }
+                    if (hit != null && hit.index != lastIndex && hit.index in nodes.indices) {
+                        val range = if (lastIndex >= 0) {
+                            minOf(lastIndex, hit.index)..maxOf(lastIndex, hit.index)
+                        } else {
+                            hit.index..hit.index
+                        }
+                        lastIndex = hit.index
+                        for (idx in range) {
+                            if (idx in nodes.indices) {
+                                onSetSelected(nodes[idx].path, dragTargetState)
+                            }
+                        }
+                    }
+                },
+                onDragEnd = { lastIndex = -1 },
+                onDragCancel = { lastIndex = -1 },
+            )
+        }
+    } else {
+        Modifier
+    }
 
     LazyColumn(
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(6.dp),
         contentPadding = PaddingValues(bottom = 24.dp),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().then(dragSelectModifier),
     ) {
         items(
             items = nodes,
@@ -1357,6 +1623,9 @@ private fun FileActionSheet(
     showOpenError: Boolean,
     onSelect: () -> Unit,
     onOpen: () -> Unit,
+    onReadText: () -> Unit,
+    onInspect: () -> Unit,
+    onAnalyzeFolder: () -> Unit,
     onOpenWith: () -> Unit,
     onExtract: () -> Unit,
     onRename: () -> Unit,
@@ -1366,6 +1635,9 @@ private fun FileActionSheet(
 ) {
     val colors = CaleTheme.colors
     val typography = CaleTheme.typography
+    val inArchive = FsUriScheme.isArchivePath(node.path)
+    val isBrowsableArchive = !node.isDirectory && FsUriScheme.isLocalPath(node.path) && FsUriScheme.isBrowsableArchiveName(node.name)
+    val isTextPreviewable = !node.isDirectory && !inArchive && FsUriScheme.isTextPreviewableName(node.name)
 
     CaleSheetOverlay(
         dismissContentDescription = stringResource(R.string.browser_action_sheet_dismiss),
@@ -1395,59 +1667,100 @@ private fun FileActionSheet(
             )
         }
         Spacer(modifier = Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        if (inArchive) {
             CaleButton(
-                text = stringResource(R.string.browser_action_open),
-                onClick = onOpen,
-                modifier = Modifier.weight(1f),
+                text = stringResource(R.string.browser_archive_extract_item),
+                onClick = onExtract,
+                modifier = Modifier.fillMaxWidth(),
             )
-            CaleButton(
-                text = stringResource(R.string.browser_action_select),
-                onClick = onSelect,
-                primary = false,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            CaleButton(
-                text = stringResource(R.string.browser_action_rename),
-                onClick = onRename,
-                primary = false,
-                modifier = Modifier.weight(1f),
-            )
-            if (!node.isDirectory && node.extension == "zip") {
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 CaleButton(
-                    text = stringResource(R.string.browser_action_extract),
-                    onClick = onExtract,
-                    primary = false,
+                    text = stringResource(R.string.browser_action_open),
+                    onClick = onOpen,
                     modifier = Modifier.weight(1f),
                 )
-            } else if (!node.isDirectory) {
                 CaleButton(
-                    text = stringResource(R.string.browser_action_open_with),
-                    onClick = onOpenWith,
+                    text = stringResource(R.string.browser_action_select),
+                    onClick = onSelect,
                     primary = false,
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                CaleButton(
+                    text = stringResource(R.string.browser_action_rename),
+                    onClick = onRename,
+                    primary = false,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isBrowsableArchive) {
+                    CaleButton(
+                        text = stringResource(R.string.browser_action_extract),
+                        onClick = onExtract,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (isTextPreviewable) {
+                    CaleButton(
+                        text = stringResource(R.string.browser_action_read_text),
+                        onClick = onReadText,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (node.isDirectory && FsUriScheme.isLocalPath(node.path)) {
+                    CaleButton(
+                        text = stringResource(R.string.analyzer_title),
+                        onClick = onAnalyzeFolder,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else if (!node.isDirectory) {
+                    CaleButton(
+                        text = stringResource(R.string.browser_action_open_with),
+                        onClick = onOpenWith,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
             if (!node.isDirectory) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    CaleButton(
+                        text = stringResource(
+                            if (node.kind == FileKind.APK) R.string.browser_action_inspect_apk else R.string.browser_action_inspect,
+                        ),
+                        onClick = onInspect,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CaleButton(
+                        text = stringResource(R.string.browser_action_open_with),
+                        onClick = onOpenWith,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (!node.isDirectory) {
+                    CaleButton(
+                        text = stringResource(R.string.browser_action_share),
+                        onClick = onShare,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 CaleButton(
-                    text = stringResource(R.string.browser_action_share),
-                    onClick = onShare,
+                    text = stringResource(R.string.browser_action_trash),
+                    onClick = onTrash,
                     primary = false,
                     modifier = Modifier.weight(1f),
                 )
             }
-            CaleButton(
-                text = stringResource(R.string.browser_action_trash),
-                onClick = onTrash,
-                primary = false,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }
@@ -1477,10 +1790,38 @@ private fun PropertyRow(label: String, value: String) {
     }
 }
 
-private fun folderDisplayName(path: FsPath, internalLabel: String): String =
-    if (path.raw.trimEnd('/') == "/storage/emulated/0") internalLabel else path.fileName
+private fun folderDisplayName(path: FsPath, internalLabel: String, safLabel: String): String {
+    FsUriScheme.parseArchivePath(path)?.let { loc ->
+        return if (loc.internalPath.isEmpty()) {
+            FsPath(loc.archiveLocalPath).fileName
+        } else {
+            loc.internalPath.substringAfterLast('/')
+        }
+    }
+    FsUriScheme.parseSafPath(path)?.let { loc ->
+        return loc.documentId.substringAfterLast(':').substringAfterLast('/').ifBlank { safLabel }
+    }
+    return if (path.raw.trimEnd('/') == "/storage/emulated/0") internalLabel else path.fileName
+}
 
-private fun buildBreadcrumbs(path: FsPath, internalLabel: String): List<Pair<String, FsPath>> {
+private fun buildBreadcrumbs(path: FsPath, internalLabel: String, safLabel: String): List<Pair<String, FsPath>> {
+    FsUriScheme.parseArchivePath(path)?.let { loc ->
+        val archiveName = FsPath(loc.archiveLocalPath).fileName
+        val result = mutableListOf(archiveName to FsUriScheme.buildArchivePath(loc.archiveLocalPath))
+        if (loc.internalPath.isNotEmpty()) {
+            val segs = loc.internalPath.split('/').filter { it.isNotEmpty() }
+            var acc = ""
+            for (s in segs) {
+                acc = if (acc.isEmpty()) s else "$acc/$s"
+                result += s to FsUriScheme.buildArchivePath(loc.archiveLocalPath, acc)
+            }
+        }
+        return result
+    }
+    FsUriScheme.parseSafPath(path)?.let { loc ->
+        val tail = loc.documentId.substringAfterLast(':').substringAfterLast('/').ifBlank { safLabel }
+        return listOf(tail to path)
+    }
     val normalized = path.raw.trimEnd('/')
     val primaryRoot = "/storage/emulated/0"
     if (normalized == primaryRoot) {
@@ -1495,6 +1836,20 @@ private fun buildBreadcrumbs(path: FsPath, internalLabel: String): List<Pair<Str
             result += seg to FsPath(acc)
         }
         return result
+    }
+    // Carte SD / clé USB montée sous /storage/<UUID>/... : ne jamais exposer /storage comme segment.
+    if (normalized.startsWith("/storage/")) {
+        val afterStorage = normalized.removePrefix("/storage/").split("/").filter { it.isNotEmpty() }
+        if (afterStorage.isNotEmpty()) {
+            val volId = afterStorage.first()
+            var acc = "/storage/$volId"
+            val result = mutableListOf(volId to FsPath(acc))
+            for (seg in afterStorage.drop(1)) {
+                acc = "$acc/$seg"
+                result += seg to FsPath(acc)
+            }
+            return result
+        }
     }
     val parts = normalized.split("/").filter { it.isNotEmpty() }
     val result = mutableListOf<Pair<String, FsPath>>()

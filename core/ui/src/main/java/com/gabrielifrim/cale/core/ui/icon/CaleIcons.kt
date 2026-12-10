@@ -531,6 +531,70 @@ object CaleIcons {
         }
     }
 
+    val Add: ImageVector by lazy {
+        strokeIcon("Add") {
+            line {
+                moveTo(12f, 5f)
+                verticalLineTo(19f)
+                moveTo(5f, 12f)
+                horizontalLineTo(19f)
+            }
+        }
+    }
+
+    val Chart: ImageVector by lazy {
+        strokeIcon("Chart") {
+            line {
+                moveTo(4f, 19f)
+                horizontalLineTo(20f)
+                moveTo(6.5f, 19f)
+                verticalLineTo(12f)
+                horizontalLineTo(9.5f)
+                verticalLineTo(19f)
+                moveTo(11.5f, 19f)
+                verticalLineTo(6f)
+                horizontalLineTo(14.5f)
+                verticalLineTo(19f)
+                moveTo(16.5f, 19f)
+                verticalLineTo(9.5f)
+                horizontalLineTo(19.5f)
+                verticalLineTo(19f)
+            }
+        }
+    }
+
+    val Code: ImageVector by lazy {
+        strokeIcon("Code") {
+            line {
+                moveTo(8.5f, 7f)
+                lineTo(4f, 12f)
+                lineTo(8.5f, 17f)
+                moveTo(15.5f, 7f)
+                lineTo(20f, 12f)
+                lineTo(15.5f, 17f)
+                moveTo(13.5f, 5.5f)
+                lineTo(10.5f, 18.5f)
+            }
+        }
+    }
+
+    val Shield: ImageVector by lazy {
+        strokeIcon("Shield") {
+            line {
+                moveTo(12f, 3.5f)
+                lineTo(19f, 6.5f)
+                verticalLineTo(12.2f)
+                curveTo(19f, 16.5f, 15.8f, 19.6f, 12f, 21f)
+                curveTo(8.2f, 19.6f, 5f, 16.5f, 5f, 12.2f)
+                verticalLineTo(6.5f)
+                close()
+                moveTo(9f, 12.2f)
+                lineTo(11f, 14.2f)
+                lineTo(15.2f, 10f)
+            }
+        }
+    }
+
     fun forKind(kind: FileKind): ImageVector = when (kind) {
         FileKind.FOLDER -> Folder
         FileKind.IMAGE -> Image

@@ -1,16 +1,19 @@
 package com.gabrielifrim.cale.feature.home
 
+import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
 import com.gabrielifrim.cale.core.domain.model.FsPath
+import com.gabrielifrim.cale.core.domain.model.SafTreeRoot
 import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
 import com.gabrielifrim.cale.core.domain.model.TrashSummary
 import com.gabrielifrim.cale.core.domain.repository.FileSystemRepository
 import com.gabrielifrim.cale.core.domain.repository.SettingsRepository
 import com.gabrielifrim.cale.core.domain.repository.TrashRepository
 import com.gabrielifrim.cale.core.fs.AndroidFileLauncher
+import com.gabrielifrim.cale.core.fs.SafFileSystemDelegate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +34,7 @@ data class FavoriteItemUi(
 data class HomeUiState(
     val hasAccess: Boolean = false,
     val volumes: List<StorageVolumeInfo> = emptyList(),
+    val safRoots: List<SafTreeRoot> = emptyList(),
     val favorites: List<FavoriteItemUi> = emptyList(),
     val trashSummary: TrashSummary = TrashSummary(),
     val isLoading: Boolean = true,
@@ -41,6 +45,7 @@ class HomeViewModel @Inject constructor(
     private val fsRepository: FileSystemRepository,
     private val settingsRepository: SettingsRepository,
     private val trashRepository: TrashRepository,
+    private val safDelegate: SafFileSystemDelegate,
     val fileLauncher: AndroidFileLauncher,
 ) : ViewModel() {
 
@@ -58,11 +63,30 @@ class HomeViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            settingsRepository.safRoots.collect { roots ->
+                _state.update { it.copy(safRoots = roots) }
+            }
+        }
+        viewModelScope.launch {
             combine(settingsRepository.settings, settingsRepository.pinnedFavorites, refreshTick) { settings, pinned, _ ->
                 settings.showHiddenFiles to pinned
             }.collectLatest { (showHidden, pinned) ->
                 loadFavorites(showHidden, pinned)
             }
+        }
+    }
+
+    fun mountSafTree(uri: Uri) {
+        viewModelScope.launch {
+            val label = safDelegate.persistTreePermission(uri)
+            settingsRepository.addSafRoot(SafTreeRoot(treeUri = uri.toString(), label = label))
+        }
+    }
+
+    fun unmountSafTree(treeUri: String) {
+        viewModelScope.launch {
+            safDelegate.releaseTreePermission(treeUri)
+            settingsRepository.removeSafRoot(treeUri)
         }
     }
 

@@ -10,6 +10,7 @@ import android.os.storage.StorageManager
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.gabrielifrim.cale.core.domain.logic.FileKindClassifier
+import com.gabrielifrim.cale.core.domain.logic.FsUriScheme
 import com.gabrielifrim.cale.core.domain.model.DirectoryError
 import com.gabrielifrim.cale.core.domain.model.DirectoryListingResult
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
@@ -47,6 +48,8 @@ import javax.inject.Singleton
 @Singleton
 class LocalNioFileSystemRepository @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val archiveEngine: ArchiveEngine,
+    private val safDelegate: SafFileSystemDelegate,
 ) : FileSystemRepository {
 
     override fun hasAllFilesAccess(): Boolean =
@@ -110,6 +113,12 @@ class LocalNioFileSystemRepository @Inject constructor(
         path: FsPath,
         includeHidden: Boolean,
     ): DirectoryListingResult = withContext(Dispatchers.IO) {
+        if (FsUriScheme.isArchivePath(path)) {
+            return@withContext archiveEngine.listDirectory(path, includeHidden)
+        }
+        if (FsUriScheme.isSafPath(path)) {
+            return@withContext safDelegate.listDirectory(path, includeHidden)
+        }
         if (!hasAllFilesAccess()) {
             return@withContext DirectoryListingResult.Failure(path, DirectoryError.PermissionMissing)
         }

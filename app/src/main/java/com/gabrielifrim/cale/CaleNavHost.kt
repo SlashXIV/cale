@@ -13,6 +13,8 @@ import com.gabrielifrim.cale.core.ui.motion.CaleMotion
 import com.gabrielifrim.cale.core.ui.motion.MotionLevel
 import com.gabrielifrim.cale.core.ui.theme.CaleTheme
 import com.gabrielifrim.cale.feature.browser.BrowserScreen
+import com.gabrielifrim.cale.feature.browser.StorageAnalyzerScreen
+import com.gabrielifrim.cale.feature.browser.TextViewerScreen
 import com.gabrielifrim.cale.feature.browser.TrashScreen
 import com.gabrielifrim.cale.feature.home.HomeScreen
 import com.gabrielifrim.cale.feature.settings.SettingsScreen
@@ -29,6 +31,12 @@ private data object SettingsRoute
 
 @Serializable
 private data object TrashRoute
+
+@Serializable
+private data class TextViewerRoute(val path: String)
+
+@Serializable
+private data class AnalyzerRoute(val path: String)
 
 @Composable
 fun CaleNavHost(versionName: String) {
@@ -57,6 +65,7 @@ fun CaleNavHost(versionName: String) {
         composable<HomeRoute> {
             HomeScreen(
                 onOpenPath = { path -> navController.navigate(BrowserRoute(path.raw)) },
+                onOpenAnalyzer = { path -> navController.navigate(AnalyzerRoute(path.raw)) },
                 onOpenTrash = { navController.navigate(TrashRoute) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
             )
@@ -65,6 +74,8 @@ fun CaleNavHost(versionName: String) {
         composable<BrowserRoute> {
             BrowserScreen(
                 onBackToHome = { navController.popBackStack() },
+                onOpenTextViewer = { path -> navController.navigate(TextViewerRoute(path.raw)) },
+                onOpenAnalyzer = { path -> navController.navigate(AnalyzerRoute(path.raw)) },
             )
         }
         composable<SettingsRoute> {
@@ -76,6 +87,17 @@ fun CaleNavHost(versionName: String) {
         composable<TrashRoute> {
             TrashScreen(
                 onBack = { navController.popBackStack() },
+            )
+        }
+        composable<TextViewerRoute> {
+            TextViewerScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable<AnalyzerRoute> {
+            StorageAnalyzerScreen(
+                onBack = { navController.popBackStack() },
+                onOpenInBrowser = { path -> navController.navigate(BrowserRoute(path.raw)) },
             )
         }
     }

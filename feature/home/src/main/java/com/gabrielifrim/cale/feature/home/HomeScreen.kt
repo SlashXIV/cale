@@ -1,5 +1,7 @@
 package com.gabrielifrim.cale.feature.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +43,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gabrielifrim.cale.core.domain.logic.FileSizeFormatter
+import com.gabrielifrim.cale.core.domain.logic.FsUriScheme
 import com.gabrielifrim.cale.core.domain.model.FsPath
+import com.gabrielifrim.cale.core.domain.model.SafTreeRoot
 import com.gabrielifrim.cale.core.domain.model.StorageCategory
 import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
 import com.gabrielifrim.cale.core.ui.component.CaleButton
@@ -58,6 +62,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     onOpenPath: (FsPath) -> Unit,
+    onOpenAnalyzer: (FsPath) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
@@ -65,6 +70,11 @@ fun HomeScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val safPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            viewModel.mountSafTree(uri)
+        }
+    }
 
     // Rafraîchit automatiquement l'état des permissions et volumes au retour des paramètres Android.
     DisposableEffect(lifecycleOwner) {
@@ -157,6 +167,10 @@ fun HomeScreen(
                         haptics.tick()
                         onOpenPath(primary.rootPath)
                     },
+                    onOpenAnalyzer = {
+                        haptics.tick()
+                        onOpenAnalyzer(primary.rootPath)
+                    },
                 )
             }
         }
@@ -189,6 +203,26 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+            item(key = "saf_roots_and_mount") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.safRoots.forEach { root ->
+                        SafRootRow(
+                            root = root,
+                            onOpen = {
+                                haptics.tick()
+                                onOpenPath(FsUriScheme.buildSafPath(root.treeUri))
+                            },
+                            onUnmount = { viewModel.unmountSafTree(root.treeUri) },
+                        )
+                    }
+                    CaleButton(
+                        text = stringResource(R.string.home_saf_mount_cta),
+                        onClick = { runCatching { safPicker.launch(null) } },
+                        primary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -235,6 +269,7 @@ fun HomeScreen(
 private fun PrimaryStorageCard(
     volume: StorageVolumeInfo,
     onClick: () -> Unit,
+    onOpenAnalyzer: () -> Unit,
 ) {
     val colors = CaleTheme.colors
     val typography = CaleTheme.typography
@@ -365,6 +400,64 @@ private fun PrimaryStorageCard(
                 }
             }
         }
+        Spacer(modifier = Modifier.height(12.dp))
+        CaleButton(
+            text = stringResource(R.string.home_analyzer_cta),
+            onClick = onOpenAnalyzer,
+            primary = false,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun SafRootRow(
+    root: SafTreeRoot,
+    onOpen: () -> Unit,
+    onUnmount: () -> Unit,
+) {
+    val colors = CaleTheme.colors
+    val typography = CaleTheme.typography
+    val openCd = stringResource(R.string.home_open_folder_cd, root.label)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(CaleRadius.Outer)
+            .background(colors.surface)
+            .border(1.dp, colors.edgeSubtle, CaleRadius.Outer)
+            .clickable(onClickLabel = openCd, role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CaleRadius.Inner)
+                .background(colors.surface2),
+        ) {
+            CaleIcon(imageVector = CaleIcons.Usb, contentDescription = null, tint = colors.secondary, size = 18.dp)
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(
+                text = root.label,
+                style = typography.filename.copy(color = colors.ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            BasicText(
+                text = stringResource(R.string.home_saf_tag),
+                style = typography.readout.copy(color = colors.secondary),
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        CaleIconButton(
+            icon = CaleIcons.Close,
+            contentDescription = stringResource(R.string.home_saf_unmount_cd, root.label),
+            onClick = onUnmount,
+        )
     }
 }
 

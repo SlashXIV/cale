@@ -29,6 +29,11 @@ javaxInject = "1"
 coroutines = "1.11.0"
 kotlinxSerialization = "1.11.0"
 
+# --- Archives (pur JVM FOSS) ---
+commonsCompress = "1.28.0"
+tukaaniXz = "1.10"
+junrar = "7.5.5"
+
 # --- Tests ---
 junit = "4.13.2"
 androidxTestExt = "1.3.0"
@@ -42,6 +47,11 @@ kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+
+# --- Archives (pur JVM FOSS) ---
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
+tukaani-xz = { group = "org.tukaani", name = "xz", version.ref = "tukaaniXz" }
+junrar = { group = "com.github.junrar", name = "junrar", version.ref = "junrar" }
 
 # --- AndroidX socle ---
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }

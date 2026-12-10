@@ -2,6 +2,7 @@ package com.gabrielifrim.cale.core.fs
 
 import android.os.StatFs
 import com.gabrielifrim.cale.core.domain.logic.ConflictNameResolver
+import com.gabrielifrim.cale.core.domain.logic.FsUriScheme
 import com.gabrielifrim.cale.core.domain.logic.PathSafetyGuard
 import com.gabrielifrim.cale.core.domain.model.ClipboardMode
 import com.gabrielifrim.cale.core.domain.model.ClipboardState
@@ -24,8 +25,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -41,7 +45,6 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import java.util.UUID
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -60,6 +63,8 @@ class LocalFileOperationsRepository @Inject constructor(
     private val trashRepository: VolumeTrashRepository,
     private val mediaNotifier: MediaStoreNotifier,
     private val serviceController: OperationServiceController,
+    private val archiveEngine: ArchiveEngine,
+    private val safDelegate: SafFileSystemDelegate,
 ) : FileOperationsRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -72,6 +77,9 @@ class LocalFileOperationsRepository @Inject constructor(
 
     private val _operationCompletedTick = MutableStateFlow(0L)
     override val operationCompletedTick: StateFlow<Long> = _operationCompletedTick.asStateFlow()
+
+    private val _busyEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val busyEvents: SharedFlow<Unit> = _busyEvents.asSharedFlow()
 
     private var currentJob: Job? = null
     @Volatile
@@ -88,6 +96,11 @@ class LocalFileOperationsRepository @Inject constructor(
     override suspend fun createFolder(parent: FsPath, name: String): QuickOpResult = withContext(Dispatchers.IO) {
         val clean = name.trim()
         if (!PathSafetyGuard.isValidEntryName(clean)) return@withContext QuickOpResult.Failure(QuickOpError.INVALID_NAME)
+        if (FsUriScheme.isSafPath(parent)) {
+            val res = safDelegate.createFolder(parent, clean)
+            if (res == QuickOpResult.Success) bumpCompletedTick()
+            return@withContext res
+        }
         val parentDir = File(parent.raw)
         if (!parentDir.isDirectory) return@withContext QuickOpResult.Failure(QuickOpError.NOT_FOUND)
         val target = File(parentDir, clean)
@@ -102,6 +115,11 @@ class LocalFileOperationsRepository @Inject constructor(
     override suspend fun rename(path: FsPath, newName: String): QuickOpResult = withContext(Dispatchers.IO) {
         val clean = newName.trim()
         if (!PathSafetyGuard.isValidEntryName(clean)) return@withContext QuickOpResult.Failure(QuickOpError.INVALID_NAME)
+        if (FsUriScheme.isSafPath(path)) {
+            val res = safDelegate.rename(path, clean)
+            if (res == QuickOpResult.Success) bumpCompletedTick()
+            return@withContext res
+        }
         val src = File(path.raw)
         if (!src.exists()) return@withContext QuickOpResult.Failure(QuickOpError.NOT_FOUND)
         val parent = src.parentFile ?: return@withContext QuickOpResult.Failure(QuickOpError.ACCESS_DENIED)
@@ -120,6 +138,49 @@ class LocalFileOperationsRepository @Inject constructor(
         QuickOpResult.Success
     }
 
+    override suspend fun batchRename(renames: List<Pair<FsPath, String>>): QuickOpResult = withContext(Dispatchers.IO) {
+        val effective = renames.filter { (src, newName) -> src.fileName != newName.trim() }
+        if (effective.isEmpty()) return@withContext QuickOpResult.Success
+        for ((src, newName) in effective) {
+            if (!PathSafetyGuard.isValidEntryName(newName.trim())) {
+                return@withContext QuickOpResult.Failure(QuickOpError.INVALID_NAME)
+            }
+            if (!FsUriScheme.isLocalPath(src)) {
+                return@withContext QuickOpResult.Failure(QuickOpError.ACCESS_DENIED)
+            }
+        }
+
+        // Deux passes via noms temporaires uniques : permet les permutations croisées (A↔B) sans collision.
+        val token = UUID.randomUUID().toString().take(8)
+        val staged = mutableListOf<Triple<File, File, File>>()
+        try {
+            for ((idx, pair) in effective.withIndex()) {
+                val src = File(pair.first.raw)
+                val parent = src.parentFile ?: return@withContext QuickOpResult.Failure(QuickOpError.NOT_FOUND)
+                val finalDst = File(parent, pair.second.trim())
+                val tmp = File(parent, ".cale_rn_${token}_$idx")
+                Files.move(src.toPath(), tmp.toPath())
+                staged += Triple(src, tmp, finalDst)
+            }
+            val touched = mutableListOf<FsPath>()
+            for ((src, tmp, finalDst) in staged) {
+                Files.move(tmp.toPath(), finalDst.toPath())
+                touched += FsPath(src.absolutePath)
+                touched += FsPath(finalDst.absolutePath)
+            }
+            mediaNotifier.notifyPaths(touched)
+            bumpCompletedTick()
+            QuickOpResult.Success
+        } catch (_: Exception) {
+            for ((src, tmp, _) in staged) {
+                if (tmp.exists() && !src.exists()) {
+                    runCatching { Files.move(tmp.toPath(), src.toPath()) }
+                }
+            }
+            QuickOpResult.Failure(QuickOpError.IO_ERROR)
+        }
+    }
+
     override fun startCopy(sources: List<FsPath>, destinationDir: FsPath) {
         launchOperation(FileOpType.COPY) { ctx ->
             executeCopyOrMove(sources, destinationDir, isMove = false, ctx = ctx)
@@ -136,9 +197,16 @@ class LocalFileOperationsRepository @Inject constructor(
     override fun startTrash(sources: List<FsPath>) {
         launchOperation(FileOpType.TRASH) { ctx ->
             val createdIds = mutableListOf<String>()
+            var safDeleted = 0
             ctx.updateTotal(sources.size, 0L)
             for ((index, srcPath) in sources.withIndex()) {
                 currentCoroutineContext().ensureActive()
+                if (FsUriScheme.isSafPath(srcPath)) {
+                    val name = safDelegate.queryDisplayName(srcPath) ?: srcPath.fileName
+                    ctx.report(currentFileName = name, processedFiles = index)
+                    if (safDelegate.delete(srcPath)) safDeleted++
+                    continue
+                }
                 val file = File(srcPath.raw)
                 ctx.report(currentFileName = file.name, processedFiles = index)
                 val trashed = trashRepository.moveToTrash(file)
@@ -149,7 +217,7 @@ class LocalFileOperationsRepository @Inject constructor(
             trashRepository.refresh()
             ctx.setTrashIds(createdIds)
             ctx.report(processedFiles = sources.size)
-            val failed = sources.size - createdIds.size
+            val failed = sources.size - (createdIds.size + safDeleted)
             if (failed > 0) throw OperationFailure(OperationError.TRASH_FAILED, failed.toString())
         }
     }
@@ -216,103 +284,28 @@ class LocalFileOperationsRepository @Inject constructor(
         }
     }
 
-    override fun startUnzip(archivePath: FsPath, destinationDir: FsPath) {
+    override fun startUnzip(archivePath: FsPath, destinationDir: FsPath, entryPrefixes: List<String>?) {
         launchOperation(FileOpType.UNZIP) { ctx ->
             val archiveFile = File(archivePath.raw)
             if (!archiveFile.isFile) throw OperationFailure(OperationError.ARCHIVE_MISSING, archiveFile.name)
-
-            // Passe 1 : lister les entrées pour décider l'extraction intelligente (smart extract).
-            val entryNames = mutableListOf<String>()
-            var estimatedTotalBytes = 0L
-            ZipInputStream(BufferedInputStream(FileInputStream(archiveFile))).use { zis ->
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    entryNames += entry.name
-                    if (entry.size > 0L) estimatedTotalBytes += entry.size
-                    zis.closeEntry()
-                }
-            }
-
             val baseDest = File(destinationDir.raw)
-            val wrap = PathSafetyGuard.shouldWrapExtractionInSubfolder(entryNames)
-            val targetRoot = if (wrap) {
-                val baseName = archiveFile.nameWithoutExtension.ifBlank { "archive" }
-                val uniqueDir = ConflictNameResolver.resolveUniqueName(baseName, isDirectory = true) {
-                    File(baseDest, it).exists()
+            if (!baseDest.isDirectory) throw OperationFailure(OperationError.TARGET_MISSING, baseDest.name)
+
+            try {
+                val touched = archiveEngine.extractArchive(
+                    archiveFile = archiveFile,
+                    destinationDir = baseDest,
+                    entryPrefixes = entryPrefixes,
+                    availableBytes = { availableBytes(baseDest) },
+                ) { fileName, delta, filesDone, totalFiles ->
+                    if (totalFiles > 0) ctx.updateTotal(totalFiles, 0L)
+                    if (delta > 0L) ctx.addBytes(delta)
+                    ctx.report(currentFileName = fileName, processedFiles = filesDone)
                 }
-                File(baseDest, uniqueDir).apply { mkdirs() }
-            } else {
-                baseDest
+                mediaNotifier.notifyPaths(touched)
+            } catch (e: ArchiveOpException) {
+                throw OperationFailure(e.error, e.subject)
             }
-
-            val rootCanonical = targetRoot.canonicalPath
-            val availBytes = availableBytes(baseDest)
-            if (estimatedTotalBytes > 0L && estimatedTotalBytes > availBytes) {
-                throw OperationFailure(OperationError.NOT_ENOUGH_SPACE)
-            }
-
-            ctx.updateTotal(entryNames.size.coerceAtLeast(1), estimatedTotalBytes)
-            val touched = mutableListOf<FsPath>()
-            val buf = ByteArray(BUFFER_SIZE)
-            var extractedTotal = 0L
-            var idx = 0
-
-            ZipInputStream(BufferedInputStream(FileInputStream(archiveFile))).use { zis ->
-                while (true) {
-                    currentCoroutineContext().ensureActive()
-                    val entry = zis.nextEntry ?: break
-                    idx++
-                    val outFile = File(targetRoot, entry.name)
-                    val outCanonical = outFile.canonicalPath
-                    if (!PathSafetyGuard.isSafeExtractedPath(rootCanonical, outCanonical)) {
-                        throw OperationFailure(OperationError.UNSAFE_ARCHIVE_ENTRY, entry.name)
-                    }
-                    ctx.report(currentFileName = outFile.name, processedFiles = idx)
-
-                    if (entry.isDirectory) {
-                        outFile.mkdirs()
-                    } else {
-                        outFile.parentFile?.mkdirs()
-                        val tmp = File(outFile.parentFile, ".${outFile.name}.cale_part")
-                        try {
-                            BufferedOutputStream(FileOutputStream(tmp)).use { bos ->
-                                while (true) {
-                                    currentCoroutineContext().ensureActive()
-                                    val read = zis.read(buf)
-                                    if (read <= 0) break
-                                    extractedTotal += read
-                                    if (extractedTotal > availBytes) {
-                                        throw OperationFailure(OperationError.NOT_ENOUGH_SPACE)
-                                    }
-                                    bos.write(buf, 0, read)
-                                    ctx.addBytes(read.toLong())
-                                }
-                            }
-                            val finalOut = resolveTargetForConflict(
-                                desired = outFile,
-                                sourceSize = tmp.length(),
-                                sourceMtime = entry.time.takeIf { it > 0L } ?: System.currentTimeMillis(),
-                                isDirectory = false,
-                                ctx = ctx,
-                            )
-                            if (finalOut != null) {
-                                Files.move(tmp.toPath(), finalOut.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                                if (entry.time > 0L) {
-                                    runCatching { Files.setLastModifiedTime(finalOut.toPath(), FileTime.fromMillis(entry.time)) }
-                                }
-                                touched += FsPath(finalOut.absolutePath)
-                            } else {
-                                runCatching { tmp.delete() }
-                            }
-                        } catch (t: Throwable) {
-                            runCatching { tmp.delete() }
-                            throw t
-                        }
-                    }
-                    zis.closeEntry()
-                }
-            }
-            mediaNotifier.notifyPaths(touched)
         }
     }
 
@@ -340,7 +333,10 @@ class LocalFileOperationsRepository @Inject constructor(
         // et son annulation marquait la nouvelle « annulée » (bandeau Annuler perdu).
         // shortcut: la demande est ignorée tant que le bandeau montre l'opération en cours ; file d'attente si besoin.
         val running = _activeOperation.value?.status
-        if (running == OperationStatus.RUNNING || running == OperationStatus.WAITING_CONFLICT) return
+        if (running == OperationStatus.RUNNING || running == OperationStatus.WAITING_CONFLICT) {
+            _busyEvents.tryEmit(Unit)
+            return
+        }
         val id = UUID.randomUUID().toString()
         val ctx = OpContext(id, type)
         _activeOperation.value = OperationProgress(id = id, type = type, status = OperationStatus.RUNNING)
@@ -384,6 +380,10 @@ class LocalFileOperationsRepository @Inject constructor(
         isMove: Boolean,
         ctx: OpContext,
     ) {
+        if (FsUriScheme.isSafPath(destinationDir) || sources.any { FsUriScheme.isSafPath(it) }) {
+            executeSafTransfer(sources, destinationDir, isMove, ctx)
+            return
+        }
         val destFolder = File(destinationDir.raw)
         if (!destFolder.isDirectory) throw OperationFailure(OperationError.TARGET_MISSING, destFolder.name)
         val destCanonical = destFolder.canonicalPath
@@ -396,7 +396,8 @@ class LocalFileOperationsRepository @Inject constructor(
         }
 
         val stats = scanStats(srcFiles)
-        if (!isMove) {
+        val needsSpaceCheck = !isMove || srcFiles.any { !isSameFileStore(it, destFolder) }
+        if (needsSpaceCheck) {
             val avail = availableBytes(destFolder)
             if (stats.totalBytes > avail) {
                 throw OperationFailure(OperationError.NOT_ENOUGH_SPACE)
@@ -642,6 +643,73 @@ class LocalFileOperationsRepository @Inject constructor(
             }
         }
         return ScanStats(count, bytes)
+    }
+
+    private fun isSameFileStore(src: File, destDir: File): Boolean = runCatching {
+        Files.getFileStore(src.toPath()) == Files.getFileStore(destDir.toPath())
+    }.getOrDefault(false)
+
+    private suspend fun executeSafTransfer(
+        sources: List<FsPath>,
+        destinationDir: FsPath,
+        isMove: Boolean,
+        ctx: OpContext,
+    ) {
+        val buf = ByteArray(BUFFER_SIZE)
+        ctx.updateTotal(sources.size, 0L)
+        val touched = mutableListOf<FsPath>()
+        for ((index, src) in sources.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            val name = if (FsUriScheme.isSafPath(src)) {
+                safDelegate.queryDisplayName(src) ?: src.fileName
+            } else {
+                File(src.raw).name
+            }
+            ctx.report(currentFileName = name, processedFiles = index)
+            val input = if (FsUriScheme.isSafPath(src)) {
+                safDelegate.openInputStream(src)
+            } else {
+                val f = File(src.raw)
+                if (f.isFile) FileInputStream(f) else null
+            } ?: continue
+
+            val output = if (FsUriScheme.isSafPath(destinationDir)) {
+                safDelegate.createAndOpenOutputStream(destinationDir, name)
+            } else {
+                val dstDir = File(destinationDir.raw)
+                if (!dstDir.isDirectory) throw OperationFailure(OperationError.TARGET_MISSING, dstDir.name)
+                val outName = ConflictNameResolver.resolveUniqueName(name, isDirectory = false) {
+                    File(dstDir, it).exists()
+                }
+                val outFile = File(dstDir, outName)
+                touched += FsPath(outFile.absolutePath)
+                FileOutputStream(outFile)
+            } ?: run {
+                input.close()
+                throw OperationFailure(OperationError.IO, name)
+            }
+
+            input.use { ins ->
+                output.use { outs ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = ins.read(buf)
+                        if (n <= 0) break
+                        outs.write(buf, 0, n)
+                        ctx.addBytes(n.toLong())
+                    }
+                }
+            }
+            if (isMove) {
+                if (FsUriScheme.isSafPath(src)) {
+                    safDelegate.delete(src)
+                } else {
+                    File(src.raw).delete()
+                }
+            }
+            ctx.report(currentFileName = name, processedFiles = index + 1)
+        }
+        if (touched.isNotEmpty()) mediaNotifier.notifyPaths(touched)
     }
 
     private fun availableBytes(dir: File): Long =

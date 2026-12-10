@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.gabrielifrim.cale.core.domain.logic.FileKindClassifier
+import com.gabrielifrim.cale.core.domain.logic.FsUriScheme
 import com.gabrielifrim.cale.core.domain.model.FsPath
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -23,6 +24,7 @@ import javax.inject.Singleton
 @Singleton
 class AndroidFileLauncher @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val safDelegate: SafFileSystemDelegate,
 ) {
 
     private val extraMimeTypes = mapOf(
@@ -58,7 +60,8 @@ class AndroidFileLauncher @Inject constructor(
 
     fun openFile(path: FsPath, forceChooser: Boolean, chooserTitle: String): Boolean {
         val uri = toContentUri(path) ?: return false
-        val mime = resolveMimeType(path.fileName)
+        val name = if (FsUriScheme.isSafPath(path)) safDelegate.queryDisplayName(path) ?: path.fileName else path.fileName
+        val mime = resolveMimeType(name)
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -79,7 +82,8 @@ class AndroidFileLauncher @Inject constructor(
 
     fun shareFile(path: FsPath, chooserTitle: String): Boolean {
         val uri = toContentUri(path) ?: return false
-        val mime = resolveMimeType(path.fileName)
+        val name = if (FsUriScheme.isSafPath(path)) safDelegate.queryDisplayName(path) ?: path.fileName else path.fileName
+        val mime = resolveMimeType(name)
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
@@ -107,8 +111,13 @@ class AndroidFileLauncher @Inject constructor(
             )
         }
 
-    private fun toContentUri(path: FsPath): Uri? = runCatching {
-        val authority = "${context.packageName}.fileprovider"
-        FileProvider.getUriForFile(context, authority, File(path.raw))
-    }.getOrNull()
+    private fun toContentUri(path: FsPath): Uri? {
+        if (FsUriScheme.isSafPath(path)) {
+            return safDelegate.toDocumentUri(path)
+        }
+        return runCatching {
+            val authority = "${context.packageName}.fileprovider"
+            FileProvider.getUriForFile(context, authority, File(path.raw))
+        }.getOrNull()
+    }
 }
