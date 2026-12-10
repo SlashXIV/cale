@@ -6,7 +6,7 @@ plugins {
 }
 
 // Version publiée : la SEULE ligne à modifier lors d'une release.
-val caleVersion = "0.4.0"
+val caleVersion = "1.0.0"
 
 android {
     namespace = "com.gabrielifrim.cale"

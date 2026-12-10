@@ -1402,16 +1402,26 @@ internal fun ConflictResolutionSheet(
         }
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            val folderLabel = stringResource(R.string.browser_prop_folder)
+            val srcSizeText = when {
+                prompt.isDirectoryConflict -> folderLabel
+                prompt.sourceSizeBytes <= 0L -> "—"
+                else -> FileSizeFormatter.format(prompt.sourceSizeBytes)
+            }
+            val dstSizeText = when {
+                prompt.isDirectoryConflict -> folderLabel
+                else -> FileSizeFormatter.format(prompt.destSizeBytes)
+            }
             CaleCard(contentPadding = 10.dp, backgroundColor = colors.recess, modifier = Modifier.weight(1f)) {
                 BasicText(text = stringResource(R.string.browser_conflict_source), style = typography.dataLabel.copy(color = colors.dim))
                 Spacer(modifier = Modifier.height(4.dp))
-                BasicText(text = FileSizeFormatter.format(prompt.sourceSizeBytes), style = typography.readout.copy(color = colors.accent))
+                BasicText(text = srcSizeText, style = typography.readout.copy(color = colors.accent))
                 BasicText(text = dateFormatter.format(Date(prompt.sourceModifiedMs)), style = typography.readout.copy(color = colors.dim))
             }
             CaleCard(contentPadding = 10.dp, backgroundColor = colors.recess, modifier = Modifier.weight(1f)) {
                 BasicText(text = stringResource(R.string.browser_conflict_dest), style = typography.dataLabel.copy(color = colors.dim))
                 Spacer(modifier = Modifier.height(4.dp))
-                BasicText(text = FileSizeFormatter.format(prompt.destSizeBytes), style = typography.readout.copy(color = colors.ink))
+                BasicText(text = dstSizeText, style = typography.readout.copy(color = colors.ink))
                 BasicText(text = dateFormatter.format(Date(prompt.destModifiedMs)), style = typography.readout.copy(color = colors.dim))
             }
         }
@@ -1683,7 +1693,7 @@ private fun FileActionSheet(
             overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.height(10.dp))
-        PropertyRow(label = stringResource(R.string.browser_prop_path), value = node.path.raw)
+        PropertyRow(label = stringResource(R.string.browser_prop_path), value = FsUriScheme.displayPath(node.path))
         PropertyRow(
             label = stringResource(R.string.browser_prop_size),
             value = if (node.isDirectory) stringResource(R.string.browser_prop_folder) else FileSizeFormatter.format(node.sizeBytes),

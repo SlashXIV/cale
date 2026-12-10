@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -192,6 +193,7 @@ private fun AnalyzerItemRow(
 ) {
     val colors = CaleTheme.colors
     val typography = CaleTheme.typography
+    val wideFont = LocalDensity.current.fontScale >= 1.4f
     val ratio = (node.totalBytes.toFloat() / parentTotalBytes.toFloat()).coerceIn(0f, 1f)
     val pct = (ratio * 100f).toInt()
     val barColor = when {
@@ -227,23 +229,37 @@ private fun AnalyzerItemRow(
         }
         Spacer(modifier = Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
+            if (wideFont) {
                 BasicText(
                     text = node.name,
                     style = typography.filename.copy(color = colors.ink),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 BasicText(
                     text = stringResource(R.string.analyzer_item_size_pct, FileSizeFormatter.format(node.totalBytes), pct),
                     style = typography.readout.copy(color = colors.ink2),
                 )
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BasicText(
+                        text = node.name,
+                        style = typography.filename.copy(color = colors.ink),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    BasicText(
+                        text = stringResource(R.string.analyzer_item_size_pct, FileSizeFormatter.format(node.totalBytes), pct),
+                        style = typography.readout.copy(color = colors.ink2),
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(6.dp))
             Box(

@@ -1,0 +1,20 @@
+# Baseline Profile — Cale 1.0.0 (démarrage à froid, Accueil, Explorateur 144 Hz)
+HSPLcom/gabrielifrim/cale/CaleApplication;->**(**)**
+HSPLcom/gabrielifrim/cale/MainActivity;->**(**)**
+HSPLcom/gabrielifrim/cale/CaleNavHostKt;->**(**)**
+HSPLcom/gabrielifrim/cale/core/ui/theme/CaleThemeKt;->**(**)**
+HSPLcom/gabrielifrim/cale/core/ui/theme/CaleColorsKt;->**(**)**
+HSPLcom/gabrielifrim/cale/core/ui/theme/CaleTypographyKt;->**(**)**
+HSPLcom/gabrielifrim/cale/core/ui/component/CaleComponentsKt;->**(**)**
+HSPLcom/gabrielifrim/cale/core/ui/icon/CaleIcons;->**(**)**
+HSPLcom/gabrielifrim/cale/core/domain/logic/NaturalFileComparator;->**(**)**
+HSPLcom/gabrielifrim/cale/core/domain/logic/FileNameEllipsizer;->**(**)**
+HSPLcom/gabrielifrim/cale/core/domain/logic/FileSizeFormatter;->**(**)**
+HSPLcom/gabrielifrim/cale/core/domain/logic/FileKindClassifier;->**(**)**
+HSPLcom/gabrielifrim/cale/core/fs/LocalNioFileSystemRepository;->**(**)**
+HSPLcom/gabrielifrim/cale/core/fs/ThumbnailLoader;->**(**)**
+HSPLcom/gabrielifrim/cale/core/data/DataStoreSettingsRepository;->**(**)**
+HSPLcom/gabrielifrim/cale/feature/home/HomeScreenKt;->**(**)**
+HSPLcom/gabrielifrim/cale/feature/home/HomeViewModel;->**(**)**
+HSPLcom/gabrielifrim/cale/feature/browser/BrowserScreenKt;->**(**)**
+HSPLcom/gabrielifrim/cale/feature/browser/BrowserViewModel;->**(**)**

@@ -683,74 +683,119 @@ class LocalFileOperationsRepository @Inject constructor(
         val buf = ByteArray(BUFFER_SIZE)
         ctx.updateTotal(sources.size, 0L)
         val touched = mutableListOf<FsPath>()
-        val skippedFolders = mutableListOf<String>()
         for ((index, src) in sources.withIndex()) {
             currentCoroutineContext().ensureActive()
-            val name = if (FsUriScheme.isSafPath(src)) {
-                safDelegate.queryDisplayName(src) ?: src.fileName
-            } else {
-                File(src.raw).name
-            }
-            ctx.report(currentFileName = name, processedFiles = index)
-            val input = if (FsUriScheme.isSafPath(src)) {
-                safDelegate.openInputStream(src)
-            } else {
-                val f = File(src.raw)
-                if (f.isFile) FileInputStream(f) else null
-            }
-            if (input == null) {
-                // shortcut: les dossiers ne passent pas encore entre SAF et stockage local ; transfert récursif à écrire.
-                skippedFolders += name
-                continue
-            }
-
-            var partialLocal: File? = null
-            val output = if (FsUriScheme.isSafPath(destinationDir)) {
-                safDelegate.createAndOpenOutputStream(destinationDir, name)
-            } else {
-                val dstDir = File(destinationDir.raw)
-                if (!dstDir.isDirectory) throw OperationFailure(OperationError.TARGET_MISSING, dstDir.name)
-                val outName = ConflictNameResolver.resolveUniqueName(name, isDirectory = false) {
-                    File(dstDir, it).exists()
-                }
-                val outFile = File(dstDir, outName)
-                partialLocal = outFile
-                FileOutputStream(outFile)
-            } ?: run {
-                input.close()
-                throw OperationFailure(OperationError.IO, name)
-            }
-
-            try {
-                input.use { ins ->
-                    output.use { outs ->
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val n = ins.read(buf)
-                            if (n <= 0) break
-                            outs.write(buf, 0, n)
-                            ctx.addBytes(n.toLong())
-                        }
-                    }
-                }
-            } catch (t: Throwable) {
-                // Un fichier tronqué ne doit pas rester sur un disque local (shortcut: côté SAF, le document créé reste).
-                partialLocal?.delete()
-                throw t
-            }
-            partialLocal?.let { touched += FsPath(it.absolutePath) }
-            if (isMove) {
-                if (FsUriScheme.isSafPath(src)) {
-                    safDelegate.delete(src)
-                } else {
-                    File(src.raw).delete()
-                }
-            }
-            ctx.report(currentFileName = name, processedFiles = index + 1)
+            transferSafEntry(src, destinationDir, isMove, buf, ctx, touched)
+            ctx.report(processedFiles = index + 1)
         }
         if (touched.isNotEmpty()) mediaNotifier.notifyPaths(touched)
-        if (skippedFolders.isNotEmpty()) {
-            throw OperationFailure(OperationError.FOLDER_TRANSFER_UNSUPPORTED, skippedFolders.joinToString(", "))
+    }
+
+    private suspend fun transferSafEntry(
+        src: FsPath,
+        destinationDir: FsPath,
+        isMove: Boolean,
+        buf: ByteArray,
+        ctx: OpContext,
+        touched: MutableList<FsPath>,
+    ) {
+        currentCoroutineContext().ensureActive()
+        val srcIsSaf = FsUriScheme.isSafPath(src)
+        val dstIsSaf = FsUriScheme.isSafPath(destinationDir)
+        val name = if (srcIsSaf) safDelegate.queryDisplayName(src) ?: src.fileName else File(src.raw).name
+        ctx.report(currentFileName = name)
+
+        val isDir = if (srcIsSaf) {
+            safDelegate.isDirectory(src)
+        } else {
+            val f = File(src.raw)
+            if (Files.isSymbolicLink(f.toPath())) return
+            f.isDirectory
+        }
+
+        if (isDir) {
+            val childDestDir = if (dstIsSaf) {
+                safDelegate.createFolderAndReturnPath(destinationDir, name)
+                    ?: throw OperationFailure(OperationError.IO, name)
+            } else {
+                val base = File(destinationDir.raw)
+                if (!base.isDirectory) throw OperationFailure(OperationError.TARGET_MISSING, base.name)
+                val unique = ConflictNameResolver.resolveUniqueName(name, isDirectory = true) {
+                    File(base, it).exists()
+                }
+                val created = File(base, unique).apply { mkdirs() }
+                FsPath(created.absolutePath)
+            }
+            val children: List<FsPath> = if (srcIsSaf) {
+                when (val listing = safDelegate.listDirectory(src, includeHidden = true)) {
+                    is com.gabrielifrim.cale.core.domain.model.DirectoryListingResult.Success -> listing.nodes.map { it.path }
+                    else -> emptyList()
+                }
+            } else {
+                File(src.raw).listFiles().orEmpty()
+                    .filterNot { Files.isSymbolicLink(it.toPath()) }
+                    .map { FsPath(it.absolutePath) }
+            }
+            for (child in children) {
+                transferSafEntry(child, childDestDir, isMove, buf, ctx, touched)
+            }
+            if (isMove) {
+                if (srcIsSaf) safDelegate.delete(src) else File(src.raw).delete()
+            }
+            return
+        }
+
+        val input = if (srcIsSaf) {
+            safDelegate.openInputStream(src)
+        } else {
+            val f = File(src.raw)
+            if (f.isFile) FileInputStream(f) else null
+        } ?: throw OperationFailure(OperationError.IO, name)
+
+        var partialLocal: File? = null
+        var partialSafUri: android.net.Uri? = null
+        val output = if (dstIsSaf) {
+            val pair = safDelegate.createDocumentAndOpenOutput(destinationDir, name)
+            partialSafUri = pair?.first
+            pair?.second
+        } else {
+            val dstDir = File(destinationDir.raw)
+            if (!dstDir.isDirectory) {
+                input.close()
+                throw OperationFailure(OperationError.TARGET_MISSING, dstDir.name)
+            }
+            val outName = ConflictNameResolver.resolveUniqueName(name, isDirectory = false) {
+                File(dstDir, it).exists()
+            }
+            val outFile = File(dstDir, outName)
+            partialLocal = outFile
+            FileOutputStream(outFile)
+        } ?: run {
+            input.close()
+            throw OperationFailure(OperationError.IO, name)
+        }
+
+        try {
+            input.use { ins ->
+                output.use { outs ->
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val n = ins.read(buf)
+                        if (n <= 0) break
+                        outs.write(buf, 0, n)
+                        ctx.addBytes(n.toLong())
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            // Aucun fichier tronqué ne reste ni en local ni côté support USB/SAF.
+            partialLocal?.delete()
+            partialSafUri?.let { safDelegate.deleteUri(it) }
+            throw t
+        }
+        partialLocal?.let { touched += FsPath(it.absolutePath) }
+        if (isMove) {
+            if (srcIsSaf) safDelegate.delete(src) else File(src.raw).delete()
         }
     }
 

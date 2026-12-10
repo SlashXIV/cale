@@ -107,6 +107,17 @@ object FsUriScheme {
         return SafLocation(rest.substring(0, sep), rest.substring(sep + 1))
     }
 
+    /** Formate un chemin pour affichage lisible dans les propriétés (sans préfixe technique brut). */
+    fun displayPath(path: FsPath): String {
+        parseArchivePath(path)?.let { loc ->
+            return if (loc.internalPath.isEmpty()) loc.archiveLocalPath else "${loc.archiveLocalPath} › ${loc.internalPath}"
+        }
+        parseSafPath(path)?.let { loc ->
+            return loc.documentId.substringAfter(':', loc.documentId).ifBlank { loc.treeUri }
+        }
+        return path.raw
+    }
+
     /**
      * Vérifie si un chemin local est une racine de volume montée qu'on ne doit pas remonter
      * vers `/storage` ou `/storage/emulated` (évite l'erreur « accès refusé » sur carte SD/USB).

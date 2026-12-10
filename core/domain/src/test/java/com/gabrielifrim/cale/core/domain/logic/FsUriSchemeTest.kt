@@ -50,4 +50,10 @@ class FsUriSchemeTest {
         assertThat(FsUriScheme.isStorageVolumeRoot(FsPath("/storage/1234-ABCD"))).isTrue()
         assertThat(FsUriScheme.isStorageVolumeRoot(FsPath("/storage/1234-ABCD/DCIM"))).isFalse()
     }
+
+    @Test
+    fun `formate un chemin archive sans prefixe technique`() {
+        val inside = FsUriScheme.buildArchivePath("/storage/emulated/0/Download/pack.zip", "docs/note.txt")
+        assertThat(FsUriScheme.displayPath(inside)).isEqualTo("/storage/emulated/0/Download/pack.zip › docs/note.txt")
+    }
 }

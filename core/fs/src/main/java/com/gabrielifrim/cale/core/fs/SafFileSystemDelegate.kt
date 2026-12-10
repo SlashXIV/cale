@@ -133,9 +133,44 @@ class SafFileSystemDelegate @Inject constructor(
         if (renamed != null) QuickOpResult.Success else QuickOpResult.Failure(QuickOpError.IO_ERROR)
     }
 
+    suspend fun createFolderAndReturnPath(parentSafPath: FsPath, name: String): FsPath? = withContext(Dispatchers.IO) {
+        val loc = FsUriScheme.parseSafPath(parentSafPath) ?: return@withContext null
+        val treeUri = loc.treeUri.toUri()
+        val parentDocId = loc.documentId.ifEmpty { DocumentsContract.getTreeDocumentId(treeUri) }
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId)
+        val created = runCatching {
+            DocumentsContract.createDocument(
+                context.contentResolver,
+                parentUri,
+                DocumentsContract.Document.MIME_TYPE_DIR,
+                name,
+            )
+        }.getOrNull() ?: return@withContext null
+        val childDocId = runCatching { DocumentsContract.getDocumentId(created) }.getOrNull() ?: return@withContext null
+        FsUriScheme.buildSafPath(loc.treeUri, childDocId)
+    }
+
     suspend fun delete(safPath: FsPath): Boolean = withContext(Dispatchers.IO) {
         val docUri = toDocumentUri(safPath) ?: return@withContext false
         runCatching { DocumentsContract.deleteDocument(context.contentResolver, docUri) }.getOrDefault(false)
+    }
+
+    fun deleteUri(uri: Uri): Boolean =
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }.getOrDefault(false)
+
+    fun isDirectory(safPath: FsPath): Boolean {
+        val uri = toDocumentUri(safPath) ?: return false
+        return runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(DocumentsContract.Document.COLUMN_MIME_TYPE),
+                null,
+                null,
+                null,
+            )?.use { c ->
+                c.moveToFirst() && c.getString(0) == DocumentsContract.Document.MIME_TYPE_DIR
+            } ?: false
+        }.getOrDefault(false)
     }
 
     fun toDocumentUri(safPath: FsPath): Uri? {
@@ -152,7 +187,11 @@ class SafFileSystemDelegate @Inject constructor(
         return runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
     }
 
-    fun createAndOpenOutputStream(parentSafPath: FsPath, fileName: String, mimeType: String = "application/octet-stream"): OutputStream? {
+    fun createDocumentAndOpenOutput(
+        parentSafPath: FsPath,
+        fileName: String,
+        mimeType: String = "application/octet-stream",
+    ): Pair<Uri, OutputStream>? {
         val loc = FsUriScheme.parseSafPath(parentSafPath) ?: return null
         val treeUri = loc.treeUri.toUri()
         val parentDocId = loc.documentId.ifEmpty { DocumentsContract.getTreeDocumentId(treeUri) }
@@ -160,7 +199,12 @@ class SafFileSystemDelegate @Inject constructor(
         val createdUri = runCatching {
             DocumentsContract.createDocument(context.contentResolver, parentUri, mimeType, fileName)
         }.getOrNull() ?: return null
-        return runCatching { context.contentResolver.openOutputStream(createdUri) }.getOrNull()
+        val out = runCatching { context.contentResolver.openOutputStream(createdUri) }.getOrNull()
+        if (out == null) {
+            deleteUri(createdUri)
+            return null
+        }
+        return createdUri to out
     }
 
     fun queryDisplayName(safPath: FsPath): String? {
