@@ -1,5 +1,22 @@
 # Cale
 
+<p align="center"><img src="design/icon/cale-icon.svg" width="96" alt="Icône de Cale : un dossier entrouvert d’où dépasse un feuillet de manifeste, sur fond vert sapin"></p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/accueil-sombre.webp">
+    <img src="design/screenshots/accueil.webp" width="240" alt="Accueil La cale : jauge segmentée du stockage interne par catégorie, volume, corbeille, outils et favoris">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/explorateur-sombre.webp">
+    <img src="design/screenshots/explorateur.webp" width="240" alt="Explorateur : onglets, fil d’Ariane, filtre et fichiers avec leur taille, leur date et leur extension en couleur">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/screenshots/pesee-sombre.webp">
+    <img src="design/screenshots/pesee.webp" width="240" alt="Pesée de cale : les dossiers classés par poids avec une barre proportionnelle et la mise en corbeille rapide">
+  </picture>
+</p>
+
 Gestionnaire de fichiers Android natif en Kotlin et Jetpack Compose (`compose.foundation`, sans Material 3), conçu pour être **100 % hors ligne**, rapide sur écran 144 Hz et lisible en toutes conditions.
 
 - **Zéro service Google**, **zéro pisteurs**, **aucune permission `INTERNET`**.
@@ -54,7 +71,7 @@ cale/
 Prérequis : JDK 21 (ex. JBR d’Android Studio) et Android SDK (API 37).
 
 ```bash
-# Tests unitaires JVM & Compose, contrôle des textes en dur, lint et APK debug + release
+# Tests unitaires JVM, contrôle des textes en dur, lint et APK debug + release
 ./gradlew testDebugUnitTest :core:domain:test checkHardcodedUiText lintDebug assembleDebug assembleRelease
 ```
 
@@ -62,4 +79,8 @@ L’APK release minifié avec R8 et Baseline Profile est généré dans `app/bui
 
 ## Licence
 
-Projet personnel hors ligne, basé exclusivement sur des bibliothèques open source (Apache-2.0 / MIT / BSD).
+Projet personnel hors ligne. Bibliothèques et ressources embarquées :
+
+- `commons-compress`, AndroidX, Hilt, kotlinx, Shizuku API : Apache-2.0 ; `org.tukaani:xz` : 0BSD ;
+- `junrar` : **licence UnRAR**, qui autorise la lecture des archives RAR mais interdit d’en tirer un compresseur RAR ; elle n’est pas reconnue comme libre (à déclarer en anti-fonctionnalité `NonFreeDep` pour F-Droid) ;
+- polices Archivo, Schibsted Grotesk et Azeret Mono : SIL Open Font License 1.1 (`design/fonts/`).
