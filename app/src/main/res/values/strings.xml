@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fr">
     <string name="app_name">Cale</string>
+    <string name="notif_channel_ops_name">Transferts de fichiers</string>
+    <string name="notif_channel_ops_desc">Progression des copies, déplacements et extractions en arrière-plan.</string>
+    <string name="notif_op_copy">Copie en cours</string>
+    <string name="notif_op_move">Déplacement en cours</string>
+    <string name="notif_op_trash">Mise en corbeille</string>
+    <string name="notif_op_restore">Restauration en cours</string>
+    <string name="notif_op_delete">Suppression définitive</string>
+    <string name="notif_op_zip">Compression ZIP</string>
+    <string name="notif_op_unzip">Extraction ZIP</string>
+    <string name="notif_op_generic">Opération sur les fichiers</string>
+    <string name="notif_op_preparing">Préparation…</string>
+    <string name="notif_op_cancel">Annuler</string>
 </resources>

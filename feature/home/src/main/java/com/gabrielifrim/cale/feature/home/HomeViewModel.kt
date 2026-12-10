@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
 import com.gabrielifrim.cale.core.domain.model.FsPath
 import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
+import com.gabrielifrim.cale.core.domain.model.TrashSummary
 import com.gabrielifrim.cale.core.domain.repository.FileSystemRepository
 import com.gabrielifrim.cale.core.domain.repository.SettingsRepository
+import com.gabrielifrim.cale.core.domain.repository.TrashRepository
 import com.gabrielifrim.cale.core.fs.AndroidFileLauncher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,6 +32,7 @@ data class HomeUiState(
     val hasAccess: Boolean = false,
     val volumes: List<StorageVolumeInfo> = emptyList(),
     val favorites: List<FavoriteItemUi> = emptyList(),
+    val trashSummary: TrashSummary = TrashSummary(),
     val isLoading: Boolean = true,
 )
 
@@ -37,6 +40,7 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val fsRepository: FileSystemRepository,
     private val settingsRepository: SettingsRepository,
+    private val trashRepository: TrashRepository,
     val fileLauncher: AndroidFileLauncher,
 ) : ViewModel() {
 
@@ -44,9 +48,15 @@ class HomeViewModel @Inject constructor(
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     private val refreshTick = MutableStateFlow(0)
+    private var purgedOnStart = false
 
     init {
         // Pas de refresh() ici : l'écran le déclenche à chaque ON_RESUME, y compris le premier.
+        viewModelScope.launch {
+            trashRepository.summary.collect { summary ->
+                _state.update { it.copy(trashSummary = summary) }
+            }
+        }
         viewModelScope.launch {
             combine(settingsRepository.settings, settingsRepository.pinnedFavorites, refreshTick) { settings, pinned, _ ->
                 settings.showHiddenFiles to pinned
@@ -60,6 +70,14 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val hasAccess = fsRepository.hasAllFilesAccess()
             val volumes = fsRepository.getVolumes()
+            if (hasAccess) {
+                if (!purgedOnStart) {
+                    purgedOnStart = true
+                    trashRepository.purgeExpired(maxAgeDays = 30)
+                } else {
+                    trashRepository.refresh()
+                }
+            }
             _state.update {
                 it.copy(
                     hasAccess = hasAccess,

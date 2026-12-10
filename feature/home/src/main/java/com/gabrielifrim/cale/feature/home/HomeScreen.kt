@@ -58,6 +58,7 @@ import kotlin.math.roundToInt
 @Composable
 fun HomeScreen(
     onOpenPath: (FsPath) -> Unit,
+    onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -190,6 +191,17 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        item(key = "trash_row") {
+            TrashShortcutRow(
+                itemCount = state.trashSummary.itemCount,
+                totalBytes = state.trashSummary.totalBytes,
+                onClick = {
+                    haptics.tick()
+                    onOpenTrash()
+                },
+            )
         }
 
         item(key = "favorites_heading") {
@@ -452,13 +464,87 @@ private fun FavoriteRow(
             )
             if (item.childCount != null) {
                 Spacer(modifier = Modifier.height(2.dp))
+                val countLabel = if (item.childCount == 0) {
+                    stringResource(R.string.home_favorite_items_empty)
+                } else {
+                    pluralStringResource(R.plurals.home_favorite_items_count, item.childCount, item.childCount)
+                }
                 BasicText(
-                    text = pluralStringResource(R.plurals.home_favorite_items_count, item.childCount, item.childCount),
+                    text = countLabel,
                     style = typography.readout.copy(color = colors.dim),
                 )
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
+        CaleIcon(
+            imageVector = CaleIcons.ChevronRight,
+            contentDescription = null,
+            tint = colors.dim,
+            size = 18.dp,
+        )
+    }
+}
+
+@Composable
+private fun TrashShortcutRow(
+    itemCount: Int,
+    totalBytes: Long,
+    onClick: () -> Unit,
+) {
+    val colors = CaleTheme.colors
+    val typography = CaleTheme.typography
+    val title = stringResource(R.string.home_trash_title)
+    val openCd = stringResource(R.string.home_open_folder_cd, title)
+    val summary = if (itemCount == 0) {
+        stringResource(R.string.home_trash_empty)
+    } else {
+        pluralStringResource(R.plurals.home_trash_summary, itemCount, itemCount, FileSizeFormatter.format(totalBytes))
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .clip(CaleRadius.Outer)
+            .background(colors.surface)
+            .border(1.dp, colors.edgeSubtle, CaleRadius.Outer)
+            .clickable(onClickLabel = openCd, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CaleRadius.Inner)
+                .background(colors.surface2)
+                .border(1.dp, colors.edgeSubtle, CaleRadius.Inner),
+        ) {
+            CaleIcon(
+                imageVector = CaleIcons.Trash,
+                contentDescription = null,
+                tint = colors.ink2,
+                size = 18.dp,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            BasicText(
+                text = title,
+                style = typography.filename.copy(color = colors.ink),
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            BasicText(
+                text = summary,
+                style = typography.readout.copy(color = colors.dim),
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        BasicText(
+            text = stringResource(R.string.home_trash_retention),
+            style = typography.readout.copy(color = colors.dim),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
         CaleIcon(
             imageVector = CaleIcons.ChevronRight,
             contentDescription = null,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fr">
     <string name="home_brand">Cale</string>
     <string name="home_action_settings">Réglages</string>
     <string name="home_permission_title">Accès aux fichiers requis</string>
@@ -19,11 +19,20 @@
     <string name="home_volume_primary_tag">Interne</string>
     <string name="home_volume_removable_tag">USB OTG</string>
     <string name="home_section_favorites">Favoris</string>
+    <string name="home_favorite_items_empty">Aucun élément</string>
     <plurals name="home_favorite_items_count">
-        <item quantity="zero">Aucun élément</item>
         <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
     <string name="home_favorites_empty">Épingle un dossier depuis l’explorateur pour y revenir en un geste.</string>
     <string name="home_open_folder_cd">Ouvrir %1$s</string>
+    <string name="home_trash_title">Corbeille</string>
+    <string name="home_trash_retention">30 j</string>
+    <string name="home_trash_empty">Vide</string>
+    <plurals name="home_trash_summary">
+        <item quantity="one">%1$d élément · %2$s</item>
+        <item quantity="many">%1$d éléments · %2$s</item>
+        <item quantity="other">%1$d éléments · %2$s</item>
+    </plurals>
 </resources>

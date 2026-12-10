@@ -22,6 +22,11 @@ import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
 import com.gabrielifrim.cale.core.domain.repository.FileSystemRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.AccessDeniedException
@@ -193,6 +198,68 @@ class LocalNioFileSystemRepository @Inject constructor(
             }
             count
         }.getOrNull()
+    }
+
+    override fun searchRecursive(
+        root: FsPath,
+        query: String,
+        includeHidden: Boolean,
+    ): Flow<FileNode> = flow {
+        val needle = query.trim()
+        if (needle.isEmpty() || !hasAllFilesAccess()) return@flow
+        val rootPath = runCatching { Paths.get(root.raw) }.getOrNull() ?: return@flow
+        val queue = ArrayDeque<java.nio.file.Path>()
+        queue.add(rootPath)
+        var emitted = 0
+
+        while (queue.isNotEmpty() && emitted < MAX_SEARCH_RESULTS) {
+            currentCoroutineContext().ensureActive()
+            val dir = queue.removeFirst()
+            runCatching {
+                Files.newDirectoryStream(dir).use { stream ->
+                    for (entry in stream) {
+                        currentCoroutineContext().ensureActive()
+                        val name = entry.fileName?.toString() ?: continue
+                        if (name == VolumeTrashRepository.TRASH_DIR_NAME) continue
+                        val isHidden = name.startsWith(".")
+                        if (!includeHidden && isHidden) continue
+
+                        val attrs = runCatching {
+                            Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                        }.getOrNull() ?: continue
+
+                        val isSymlink = attrs.isSymbolicLink
+                        val isDir = attrs.isDirectory
+                        // Jamais suivre les symlinks en recherche récursive (évite toute boucle infinie).
+                        if (isDir && !isSymlink) {
+                            queue.add(entry)
+                        }
+                        if (name.contains(needle, ignoreCase = true)) {
+                            val ext = if (isDir) "" else FileKindClassifier.extractExtension(name)
+                            emit(
+                                FileNode(
+                                    path = FsPath(entry.toString()),
+                                    name = name,
+                                    kind = FileKindClassifier.classify(name, isDir),
+                                    isDirectory = isDir,
+                                    isSymlink = isSymlink,
+                                    isHidden = isHidden,
+                                    sizeBytes = if (isDir) 0L else attrs.size(),
+                                    lastModifiedEpochMs = attrs.lastModifiedTime().toMillis(),
+                                    extension = ext,
+                                ),
+                            )
+                            emitted++
+                            if (emitted >= MAX_SEARCH_RESULTS) break
+                        }
+                    }
+                }
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private companion object {
+        const val MAX_SEARCH_RESULTS = 500
     }
 
     private fun resolveVolumeDirectory(volume: android.os.storage.StorageVolume): File? {

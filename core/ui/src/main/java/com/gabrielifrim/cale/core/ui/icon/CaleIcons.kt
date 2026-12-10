@@ -425,6 +425,112 @@ object CaleIcons {
         }
     }
 
+    val Copy: ImageVector by lazy {
+        strokeIcon("Copy") {
+            line {
+                moveTo(10f, 8.5f)
+                horizontalLineTo(18f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 10f)
+                verticalLineTo(18f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 18f, 19.5f)
+                horizontalLineTo(10f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 8.5f, 18f)
+                verticalLineTo(10f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 10f, 8.5f)
+                close()
+                moveTo(15.5f, 8.5f)
+                verticalLineTo(6f)
+                arcTo(1.5f, 1.5f, 0f, false, false, 14f, 4.5f)
+                horizontalLineTo(6f)
+                arcTo(1.5f, 1.5f, 0f, false, false, 4.5f, 6f)
+                verticalLineTo(14f)
+                arcTo(1.5f, 1.5f, 0f, false, false, 6f, 15.5f)
+                horizontalLineTo(8.5f)
+            }
+        }
+    }
+
+    val Move: ImageVector by lazy {
+        strokeIcon("Move") {
+            line {
+                moveTo(5f, 9f)
+                horizontalLineTo(19f)
+                lineTo(15.5f, 5.5f)
+                moveTo(19f, 15f)
+                horizontalLineTo(5f)
+                lineTo(8.5f, 18.5f)
+            }
+        }
+    }
+
+    val Trash: ImageVector by lazy {
+        strokeIcon("Trash") {
+            line {
+                moveTo(4.5f, 7f)
+                horizontalLineTo(19.5f)
+                moveTo(9f, 7f)
+                verticalLineTo(4.8f)
+                horizontalLineTo(15f)
+                verticalLineTo(7f)
+                moveTo(7f, 7f)
+                lineTo(8f, 19.5f)
+                horizontalLineTo(16f)
+                lineTo(17f, 7f)
+            }
+        }
+    }
+
+    val AddFolder: ImageVector by lazy {
+        strokeIcon("AddFolder") {
+            line {
+                moveTo(3f, 6.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 4.5f, 5f)
+                horizontalLineTo(9.2f)
+                lineTo(11.3f, 7.2f)
+                horizontalLineTo(19.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 21f, 8.7f)
+                verticalLineTo(17.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 19f)
+                horizontalLineTo(4.5f)
+                arcTo(1.5f, 1.5f, 0f, false, true, 3f, 17.5f)
+                close()
+                moveTo(12f, 10.5f)
+                verticalLineTo(16f)
+                moveTo(9.2f, 13.2f)
+                horizontalLineTo(14.8f)
+            }
+        }
+    }
+
+    val Rename: ImageVector by lazy {
+        strokeIcon("Rename") {
+            line {
+                moveTo(4.5f, 19.5f)
+                lineTo(8.5f, 18.5f)
+                lineTo(18.8f, 8.2f)
+                lineTo(15.8f, 5.2f)
+                lineTo(5.5f, 15.5f)
+                close()
+                moveTo(13.5f, 7.5f)
+                lineTo(16.5f, 10.5f)
+            }
+        }
+    }
+
+    val Restore: ImageVector by lazy {
+        strokeIcon("Restore") {
+            line {
+                moveTo(6f, 9f)
+                horizontalLineTo(14.5f)
+                arcTo(4.5f, 4.5f, 0f, true, true, 14.5f, 18f)
+                horizontalLineTo(9f)
+                moveTo(9.5f, 5.5f)
+                lineTo(6f, 9f)
+                lineTo(9.5f, 12.5f)
+            }
+        }
+    }
+
     fun forKind(kind: FileKind): ImageVector = when (kind) {
         FileKind.FOLDER -> Folder
         FileKind.IMAGE -> Image

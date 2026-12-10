@@ -13,6 +13,7 @@ import com.gabrielifrim.cale.core.ui.motion.CaleMotion
 import com.gabrielifrim.cale.core.ui.motion.MotionLevel
 import com.gabrielifrim.cale.core.ui.theme.CaleTheme
 import com.gabrielifrim.cale.feature.browser.BrowserScreen
+import com.gabrielifrim.cale.feature.browser.TrashScreen
 import com.gabrielifrim.cale.feature.home.HomeScreen
 import com.gabrielifrim.cale.feature.settings.SettingsScreen
 import kotlinx.serialization.Serializable
@@ -25,6 +26,9 @@ private data class BrowserRoute(val path: String)
 
 @Serializable
 private data object SettingsRoute
+
+@Serializable
+private data object TrashRoute
 
 @Composable
 fun CaleNavHost(versionName: String) {
@@ -53,6 +57,7 @@ fun CaleNavHost(versionName: String) {
         composable<HomeRoute> {
             HomeScreen(
                 onOpenPath = { path -> navController.navigate(BrowserRoute(path.raw)) },
+                onOpenTrash = { navController.navigate(TrashRoute) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
             )
         }
@@ -65,6 +70,11 @@ fun CaleNavHost(versionName: String) {
         composable<SettingsRoute> {
             SettingsScreen(
                 versionName = versionName,
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable<TrashRoute> {
+            TrashScreen(
                 onBack = { navController.popBackStack() },
             )
         }

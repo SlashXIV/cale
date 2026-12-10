@@ -1,16 +1,25 @@
 package com.gabrielifrim.cale.core.domain.repository
 
 import com.gabrielifrim.cale.core.domain.model.AppSettings
+import com.gabrielifrim.cale.core.domain.model.ClipboardMode
+import com.gabrielifrim.cale.core.domain.model.ClipboardState
+import com.gabrielifrim.cale.core.domain.model.ConflictDecision
 import com.gabrielifrim.cale.core.domain.model.DirectoryListingResult
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
+import com.gabrielifrim.cale.core.domain.model.FileNode
 import com.gabrielifrim.cale.core.domain.model.FolderDisplayPrefs
 import com.gabrielifrim.cale.core.domain.model.FsPath
 import com.gabrielifrim.cale.core.domain.model.MotionPreference
+import com.gabrielifrim.cale.core.domain.model.OperationProgress
+import com.gabrielifrim.cale.core.domain.model.QuickOpResult
 import com.gabrielifrim.cale.core.domain.model.SortSpec
 import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
 import com.gabrielifrim.cale.core.domain.model.ThemePreference
+import com.gabrielifrim.cale.core.domain.model.TrashItem
+import com.gabrielifrim.cale.core.domain.model.TrashSummary
 import com.gabrielifrim.cale.core.domain.model.ViewMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 interface FileSystemRepository {
     fun hasAllFilesAccess(): Boolean
@@ -18,6 +27,39 @@ interface FileSystemRepository {
     suspend fun listDirectory(path: FsPath, includeHidden: Boolean): DirectoryListingResult
     suspend fun getDefaultFavorites(): List<FavoriteFolder>
     suspend fun getChildCount(path: FsPath, includeHidden: Boolean): Int?
+    fun searchRecursive(root: FsPath, query: String, includeHidden: Boolean): Flow<FileNode>
+}
+
+interface FileOperationsRepository {
+    val activeOperation: StateFlow<OperationProgress?>
+    val clipboard: StateFlow<ClipboardState?>
+    val operationCompletedTick: StateFlow<Long>
+
+    fun setClipboard(mode: ClipboardMode, items: List<FsPath>)
+    fun clearClipboard()
+
+    suspend fun createFolder(parent: FsPath, name: String): QuickOpResult
+    suspend fun rename(path: FsPath, newName: String): QuickOpResult
+
+    fun startCopy(sources: List<FsPath>, destinationDir: FsPath)
+    fun startMove(sources: List<FsPath>, destinationDir: FsPath)
+    fun startTrash(sources: List<FsPath>)
+    fun startRestore(trashIds: List<String>)
+    fun startDeletePermanent(trashIds: List<String>)
+    fun startZip(sources: List<FsPath>, destinationDir: FsPath, archiveName: String)
+    fun startUnzip(archivePath: FsPath, destinationDir: FsPath)
+
+    fun resolveConflict(decision: ConflictDecision)
+    fun cancelActiveOperation()
+    fun dismissFinishedOperation()
+}
+
+interface TrashRepository {
+    val items: StateFlow<List<TrashItem>>
+    val summary: StateFlow<TrashSummary>
+
+    suspend fun refresh()
+    suspend fun purgeExpired(maxAgeDays: Int = 30)
 }
 
 interface SettingsRepository {

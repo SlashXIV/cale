@@ -1,29 +1,67 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fr">
     <string name="browser_back">Retour</string>
-    <string name="browser_filter_placeholder">Filtrer ce dossier…</string>
-    <string name="browser_filter_clear">Effacer le filtre</string>
+    <string name="browser_cancel">Annuler</string>
+    <string name="browser_confirm">Valider</string>
+    <string name="browser_close">Fermer</string>
+    <string name="browser_filter_placeholder">Filtrer ou chercher…</string>
+    <string name="browser_filter_clear">Effacer la recherche</string>
+    <string name="browser_search_scope_here">Ce dossier</string>
+    <string name="browser_search_scope_recursive">Sous-dossiers</string>
+    <string name="browser_search_running">Recherche dans les sous-dossiers…</string>
+    <string name="browser_new_folder_cd">Nouveau dossier</string>
     <string name="browser_toggle_view_grid">Afficher en grille</string>
     <string name="browser_toggle_view_list">Afficher en liste</string>
     <string name="browser_open_sort">Trier le dossier</string>
     <string name="browser_pin_favorite">Épingler ce dossier</string>
     <string name="browser_unpin_favorite">Retirer des favoris</string>
     <string name="browser_root_internal">Interne</string>
+    <string name="browser_status_count_empty">Aucun élément</string>
     <plurals name="browser_status_count">
-        <item quantity="zero">Aucun élément</item>
         <item quantity="one">%1$d élément</item>
+        <item quantity="many">%1$d éléments</item>
         <item quantity="other">%1$d éléments</item>
     </plurals>
+    <string name="browser_status_filtered_empty">Aucun résultat sur %1$d</string>
     <plurals name="browser_status_filtered">
-        <item quantity="zero">Aucun résultat sur %2$d</item>
         <item quantity="one">%1$d élément sur %2$d</item>
+        <item quantity="many">%1$d éléments sur %2$d</item>
         <item quantity="other">%1$d éléments sur %2$d</item>
     </plurals>
+    <string name="browser_search_results_empty">Aucun résultat</string>
+    <plurals name="browser_search_results">
+        <item quantity="one">%1$d résultat</item>
+        <item quantity="many">%1$d résultats</item>
+        <item quantity="other">%1$d résultats</item>
+    </plurals>
+    <plurals name="browser_selection_title">
+        <item quantity="one">En main · %1$d élément</item>
+        <item quantity="many">En main · %1$d éléments</item>
+        <item quantity="other">En main · %1$d éléments</item>
+    </plurals>
+    <string name="browser_selection_close_cd">Quitter la sélection</string>
+    <string name="browser_selection_all">Tout</string>
+    <string name="browser_selection_copy">Copier</string>
+    <string name="browser_selection_move">Déplacer</string>
+    <string name="browser_selection_zip">ZIP</string>
+    <string name="browser_selection_trash">Supprimer</string>
+    <plurals name="browser_clipboard_copy">
+        <item quantity="one">%1$d élément à copier</item>
+        <item quantity="many">%1$d éléments à copier</item>
+        <item quantity="other">%1$d éléments à copier</item>
+    </plurals>
+    <plurals name="browser_clipboard_move">
+        <item quantity="one">%1$d élément à déplacer</item>
+        <item quantity="many">%1$d éléments à déplacer</item>
+        <item quantity="other">%1$d éléments à déplacer</item>
+    </plurals>
+    <string name="browser_clipboard_paste">Coller ici</string>
+    <string name="browser_clipboard_clear">Vider</string>
     <string name="browser_loading">Lecture du dossier en cours…</string>
     <string name="browser_empty_title">Aucun fichier ici</string>
     <string name="browser_empty_body">Ce dossier est vide. Les fichiers copiés ou téléchargés ici apparaîtront aussitôt.</string>
     <string name="browser_empty_filter_title">Aucun résultat</string>
-    <string name="browser_empty_filter_body">Aucun élément ne correspond au filtre saisi dans ce dossier.</string>
+    <string name="browser_empty_filter_body">Aucun élément ne correspond à ta recherche.</string>
     <string name="browser_error_permission_title">Autorisation requise</string>
     <string name="browser_error_permission_body">Accorde l’accès à tous les fichiers dans les paramètres Android pour parcourir le stockage.</string>
     <string name="browser_error_permission_cta">Ouvrir les paramètres</string>
@@ -46,13 +84,60 @@
     <string name="browser_sort_desc">Décroissant</string>
     <string name="browser_sort_folders_first">Dossiers en premier</string>
     <string name="browser_action_sheet_dismiss">Fermer les actions</string>
+    <string name="browser_action_select">Sélectionner</string>
     <string name="browser_action_open">Ouvrir</string>
     <string name="browser_action_open_with">Ouvrir avec…</string>
+    <string name="browser_action_extract">Extraire ici</string>
+    <string name="browser_action_rename">Renommer</string>
     <string name="browser_action_share">Partager</string>
+    <string name="browser_action_trash">Mettre en corbeille</string>
     <string name="browser_action_open_error">Aucune application installée ne peut ouvrir ce type de fichier.</string>
     <string name="browser_prop_path">Chemin</string>
     <string name="browser_prop_size">Taille</string>
     <string name="browser_prop_modified">Modifié</string>
     <string name="browser_prop_folder">Dossier</string>
     <string name="browser_symlink_tag">Lien</string>
+    <string name="browser_new_folder_title">Nouveau dossier</string>
+    <string name="browser_new_folder_hint">Nom du dossier</string>
+    <string name="browser_rename_title">Renommer</string>
+    <string name="browser_rename_hint">Nouveau nom</string>
+    <string name="browser_zip_title">Compresser en ZIP</string>
+    <string name="browser_zip_hint">Nom de l’archive (.zip)</string>
+    <string name="browser_quick_err_invalid">Nom invalide : évite les barres obliques et les noms vides.</string>
+    <string name="browser_quick_err_exists">Un élément porte déjà ce nom dans ce dossier.</string>
+    <string name="browser_quick_err_denied">Opération refusée par le système sur ce dossier.</string>
+    <string name="browser_quick_err_generic">L’opération n’a pas pu aboutir.</string>
+    <string name="browser_op_copy">Copie en cours</string>
+    <string name="browser_op_move">Déplacement en cours</string>
+    <string name="browser_op_zip">Compression ZIP</string>
+    <string name="browser_op_unzip">Extraction ZIP</string>
+    <string name="browser_op_trash">Mise en corbeille</string>
+    <string name="browser_op_restore">Restauration</string>
+    <string name="browser_op_delete">Suppression</string>
+    <string name="browser_op_speed">%1$s/s</string>
+    <plurals name="browser_trash_done_banner">
+        <item quantity="one">%1$d élément mis en corbeille</item>
+        <item quantity="many">%1$d éléments mis en corbeille</item>
+        <item quantity="other">%1$d éléments mis en corbeille</item>
+    </plurals>
+    <string name="browser_op_failed_prefix">Échec : %1$s</string>
+    <string name="browser_conflict_title">Conflit : %1$s</string>
+    <string name="browser_conflict_source">Source</string>
+    <string name="browser_conflict_dest">Destination</string>
+    <string name="browser_conflict_apply_all">Appliquer aux conflits suivants</string>
+    <string name="browser_conflict_replace">Remplacer</string>
+    <string name="browser_conflict_merge">Fusionner</string>
+    <string name="browser_conflict_rename">Renommer</string>
+    <string name="browser_conflict_skip">Ignorer</string>
+    <string name="trash_title">Corbeille</string>
+    <string name="trash_empty_action">Vider</string>
+    <string name="trash_empty_title">La corbeille est vide</string>
+    <string name="trash_empty_body">Les éléments supprimés restent ici 30 jours avant purge automatique.</string>
+    <string name="trash_restore_cd">Restaurer %1$s</string>
+    <string name="trash_delete_forever_cd">Supprimer définitivement %1$s</string>
+    <string name="trash_confirm_empty_title">Vider la corbeille</string>
+    <string name="trash_confirm_empty_body">Tous les éléments en corbeille seront supprimés définitivement, sans retour possible.</string>
+    <string name="trash_confirm_delete_title">Supprimer définitivement</string>
+    <string name="trash_confirm_delete_body">« %1$s » sera supprimé définitivement, sans retour possible.</string>
+    <string name="trash_delete_forever_btn">Supprimer</string>
 </resources>
