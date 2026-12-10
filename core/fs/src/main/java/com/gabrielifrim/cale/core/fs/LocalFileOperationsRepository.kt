@@ -727,9 +727,10 @@ class LocalFileOperationsRepository @Inject constructor(
                 FsPath(created.absolutePath)
             }
             val children: List<FsPath> = if (srcIsSaf) {
+                // Contenu illisible : on échoue. Une liste vide ferait supprimer (déplacement) un dossier jamais copié.
                 when (val listing = safDelegate.listDirectory(src, includeHidden = true)) {
                     is com.gabrielifrim.cale.core.domain.model.DirectoryListingResult.Success -> listing.nodes.map { it.path }
-                    else -> emptyList()
+                    else -> throw OperationFailure(OperationError.IO, name)
                 }
             } else {
                 File(src.raw).listFiles().orEmpty()
@@ -740,7 +741,15 @@ class LocalFileOperationsRepository @Inject constructor(
                 transferSafEntry(child, childDestDir, isMove, buf, ctx, touched)
             }
             if (isMove) {
-                if (srcIsSaf) safDelegate.delete(src) else File(src.raw).delete()
+                // deleteDocument est récursif : on ne supprime le dossier SAF que s'il est bien vidé.
+                if (srcIsSaf) {
+                    val left = safDelegate.listDirectory(src, includeHidden = true)
+                    if (left is com.gabrielifrim.cale.core.domain.model.DirectoryListingResult.Success && left.nodes.isEmpty()) {
+                        safDelegate.delete(src)
+                    }
+                } else {
+                    File(src.raw).delete()
+                }
             }
             return
         }
