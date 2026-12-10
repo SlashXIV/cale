@@ -10,6 +10,7 @@ import com.gabrielifrim.cale.core.domain.model.ConflictDecision
 import com.gabrielifrim.cale.core.domain.model.ConflictPrompt
 import com.gabrielifrim.cale.core.domain.model.FileOpType
 import com.gabrielifrim.cale.core.domain.model.FsPath
+import com.gabrielifrim.cale.core.domain.model.OperationError
 import com.gabrielifrim.cale.core.domain.model.OperationProgress
 import com.gabrielifrim.cale.core.domain.model.OperationStatus
 import com.gabrielifrim.cale.core.domain.model.QuickOpError
@@ -148,6 +149,8 @@ class LocalFileOperationsRepository @Inject constructor(
             trashRepository.refresh()
             ctx.setTrashIds(createdIds)
             ctx.report(processedFiles = sources.size)
+            val failed = sources.size - createdIds.size
+            if (failed > 0) throw OperationFailure(OperationError.TRASH_FAILED, failed.toString())
         }
     }
 
@@ -185,6 +188,7 @@ class LocalFileOperationsRepository @Inject constructor(
         launchOperation(FileOpType.ZIP) { ctx ->
             val rawName = archiveName.trim().ifEmpty { "archive.zip" }
             val withExt = if (rawName.lowercase().endsWith(".zip")) rawName else "$rawName.zip"
+            if (!PathSafetyGuard.isValidEntryName(withExt)) throw OperationFailure(OperationError.INVALID_NAME, rawName)
             val destFolder = File(destinationDir.raw)
             val finalName = ConflictNameResolver.resolveUniqueName(withExt, isDirectory = false) {
                 File(destFolder, it).exists()
@@ -215,7 +219,7 @@ class LocalFileOperationsRepository @Inject constructor(
     override fun startUnzip(archivePath: FsPath, destinationDir: FsPath) {
         launchOperation(FileOpType.UNZIP) { ctx ->
             val archiveFile = File(archivePath.raw)
-            if (!archiveFile.isFile) error("Archive introuvable")
+            if (!archiveFile.isFile) throw OperationFailure(OperationError.ARCHIVE_MISSING, archiveFile.name)
 
             // Passe 1 : lister les entrées pour décider l'extraction intelligente (smart extract).
             val entryNames = mutableListOf<String>()
@@ -244,7 +248,7 @@ class LocalFileOperationsRepository @Inject constructor(
             val rootCanonical = targetRoot.canonicalPath
             val availBytes = availableBytes(baseDest)
             if (estimatedTotalBytes > 0L && estimatedTotalBytes > availBytes) {
-                error("Espace libre insuffisant pour extraire l’archive")
+                throw OperationFailure(OperationError.NOT_ENOUGH_SPACE)
             }
 
             ctx.updateTotal(entryNames.size.coerceAtLeast(1), estimatedTotalBytes)
@@ -261,7 +265,7 @@ class LocalFileOperationsRepository @Inject constructor(
                     val outFile = File(targetRoot, entry.name)
                     val outCanonical = outFile.canonicalPath
                     if (!PathSafetyGuard.isSafeExtractedPath(rootCanonical, outCanonical)) {
-                        error("Entrée d’archive non sûre refusée : ${entry.name}")
+                        throw OperationFailure(OperationError.UNSAFE_ARCHIVE_ENTRY, entry.name)
                     }
                     ctx.report(currentFileName = outFile.name, processedFiles = idx)
 
@@ -278,7 +282,7 @@ class LocalFileOperationsRepository @Inject constructor(
                                     if (read <= 0) break
                                     extractedTotal += read
                                     if (extractedTotal > availBytes) {
-                                        error("Extraction interrompue : espace libre insuffisant")
+                                        throw OperationFailure(OperationError.NOT_ENOUGH_SPACE)
                                     }
                                     bos.write(buf, 0, read)
                                     ctx.addBytes(read.toLong())
@@ -332,7 +336,11 @@ class LocalFileOperationsRepository @Inject constructor(
         type: FileOpType,
         block: suspend (OpContext) -> Unit,
     ) {
-        currentJob?.cancel()
+        // Une seule opération à la fois : en lancer une autre annulait la première en silence,
+        // et son annulation marquait la nouvelle « annulée » (bandeau Annuler perdu).
+        // shortcut: la demande est ignorée tant que le bandeau montre l'opération en cours ; file d'attente si besoin.
+        val running = _activeOperation.value?.status
+        if (running == OperationStatus.RUNNING || running == OperationStatus.WAITING_CONFLICT) return
         val id = UUID.randomUUID().toString()
         val ctx = OpContext(id, type)
         _activeOperation.value = OperationProgress(id = id, type = type, status = OperationStatus.RUNNING)
@@ -354,11 +362,13 @@ class LocalFileOperationsRepository @Inject constructor(
                     cur?.copy(status = OperationStatus.CANCELLED, conflict = null)
                 }
             } catch (e: Exception) {
+                val failure = e as? OperationFailure
                 _activeOperation.update { cur ->
                     cur?.copy(
                         status = OperationStatus.FAILED,
                         conflict = null,
-                        errorDetail = e.message ?: e.javaClass.simpleName,
+                        error = failure?.error ?: OperationError.IO,
+                        errorDetail = failure?.subject ?: e.message ?: e.javaClass.simpleName,
                     )
                 }
             } finally {
@@ -375,13 +385,13 @@ class LocalFileOperationsRepository @Inject constructor(
         ctx: OpContext,
     ) {
         val destFolder = File(destinationDir.raw)
-        if (!destFolder.isDirectory) error("Dossier cible introuvable")
+        if (!destFolder.isDirectory) throw OperationFailure(OperationError.TARGET_MISSING, destFolder.name)
         val destCanonical = destFolder.canonicalPath
         val srcFiles = sources.map { File(it.raw) }.filter { it.exists() }
 
         for (src in srcFiles) {
             if (src.isDirectory && PathSafetyGuard.isSelfOrDescendant(src.canonicalPath, destCanonical)) {
-                error("Impossible de placer «\u00A0${src.name}\u00A0» dans lui-même")
+                throw OperationFailure(OperationError.INTO_ITSELF, src.name)
             }
         }
 
@@ -389,7 +399,7 @@ class LocalFileOperationsRepository @Inject constructor(
         if (!isMove) {
             val avail = availableBytes(destFolder)
             if (stats.totalBytes > avail) {
-                error("Espace libre insuffisant sur le volume cible")
+                throw OperationFailure(OperationError.NOT_ENOUGH_SPACE)
             }
         }
         ctx.updateTotal(stats.fileCount.coerceAtLeast(srcFiles.size), stats.totalBytes)
@@ -597,7 +607,9 @@ class LocalFileOperationsRepository @Inject constructor(
     }
 
     private suspend fun askOrReuseConflict(prompt: ConflictPrompt, ctx: OpContext): ConflictDecision {
-        ctx.stickyConflictAction?.let { return ConflictDecision(it, applyToAll = true) }
+        // « Fusionner pour tous » sur un dossier ne doit jamais devenir « Remplacer » pour les fichiers.
+        val sticky = if (prompt.isDirectoryConflict) ctx.stickyDirAction else ctx.stickyFileAction
+        sticky?.let { return ConflictDecision(it, applyToAll = true) }
         val deferred = CompletableDeferred<ConflictDecision>()
         pendingConflict = deferred
         _activeOperation.update { cur ->
@@ -606,7 +618,7 @@ class LocalFileOperationsRepository @Inject constructor(
         val decision = deferred.await()
         pendingConflict = null
         if (decision.applyToAll) {
-            ctx.stickyConflictAction = decision.action
+            if (prompt.isDirectoryConflict) ctx.stickyDirAction = decision.action else ctx.stickyFileAction = decision.action
         }
         _activeOperation.update { cur ->
             cur?.copy(status = OperationStatus.RUNNING, conflict = null)
@@ -641,6 +653,8 @@ class LocalFileOperationsRepository @Inject constructor(
 
     private data class ScanStats(val fileCount: Int, val totalBytes: Long)
 
+    private class OperationFailure(val error: OperationError, val subject: String? = null) : Exception(error.name)
+
     private inner class OpContext(
         val id: String,
         val type: FileOpType,
@@ -652,7 +666,8 @@ class LocalFileOperationsRepository @Inject constructor(
         private var processedBytes = 0L
         private var totalBytes = 0L
         private var currentFileName = ""
-        var stickyConflictAction: ConflictAction? = null
+        var stickyDirAction: ConflictAction? = null
+        var stickyFileAction: ConflictAction? = null
         var trashIds: List<String> = emptyList()
             private set
 

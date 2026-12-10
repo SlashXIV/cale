@@ -6,6 +6,7 @@
     <string name="browser_close">Fermer</string>
     <string name="browser_filter_placeholder">Filtrer ou chercher…</string>
     <string name="browser_filter_clear">Effacer la recherche</string>
+    <string name="browser_input_clear">Effacer le champ</string>
     <string name="browser_search_scope_here">Ce dossier</string>
     <string name="browser_search_scope_recursive">Sous-dossiers</string>
     <string name="browser_search_running">Recherche dans les sous-dossiers…</string>
@@ -121,6 +122,17 @@
         <item quantity="other">%1$d éléments mis en corbeille</item>
     </plurals>
     <string name="browser_op_failed_prefix">Échec : %1$s</string>
+    <string name="browser_op_error_target_missing">le dossier cible « %1$s » est introuvable</string>
+    <string name="browser_op_error_into_itself">impossible de placer « %1$s » dans lui-même</string>
+    <string name="browser_op_error_space">espace libre insuffisant sur le volume cible</string>
+    <string name="browser_op_error_archive_missing">l’archive « %1$s » est introuvable</string>
+    <string name="browser_op_error_unsafe_entry">entrée d’archive refusée car elle sortirait du dossier : %1$s</string>
+    <string name="browser_op_error_invalid_name">nom d’archive invalide « %1$s »</string>
+    <plurals name="browser_op_error_trash">
+        <item quantity="one">%1$d élément n’a pas pu être mis à la corbeille</item>
+        <item quantity="many">%1$d d’éléments n’ont pas pu être mis à la corbeille</item>
+        <item quantity="other">%1$d éléments n’ont pas pu être mis à la corbeille</item>
+    </plurals>
     <string name="browser_conflict_title">Conflit : %1$s</string>
     <string name="browser_conflict_source">Source</string>
     <string name="browser_conflict_dest">Destination</string>

@@ -31,6 +31,18 @@ data class ConflictPrompt(
     val isDirectoryConflict: Boolean,
 )
 
+/** Cause d'un échec, traduite par l'interface (aucun texte affiché ne naît dans :core:fs). */
+enum class OperationError {
+    TARGET_MISSING,
+    INTO_ITSELF,
+    NOT_ENOUGH_SPACE,
+    ARCHIVE_MISSING,
+    UNSAFE_ARCHIVE_ENTRY,
+    INVALID_NAME,
+    TRASH_FAILED,
+    IO,
+}
+
 enum class OperationStatus {
     RUNNING,
     WAITING_CONFLICT,
@@ -50,6 +62,8 @@ data class OperationProgress(
     val totalBytes: Long = 0L,
     val speedBytesPerSec: Long = 0L,
     val conflict: ConflictPrompt? = null,
+    val error: OperationError? = null,
+    /** Sujet de l'erreur (nom de fichier, entrée d'archive) ou message brut pour [OperationError.IO]. */
     val errorDetail: String? = null,
     val affectedTrashIds: List<String> = emptyList(),
 ) {

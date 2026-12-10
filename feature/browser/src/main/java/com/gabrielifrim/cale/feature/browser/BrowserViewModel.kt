@@ -5,6 +5,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gabrielifrim.cale.core.domain.logic.NaturalFileComparator
+import com.gabrielifrim.cale.core.domain.logic.PathSafetyGuard
 import com.gabrielifrim.cale.core.domain.model.ClipboardMode
 import com.gabrielifrim.cale.core.domain.model.ClipboardState
 import com.gabrielifrim.cale.core.domain.model.ConflictDecision
@@ -327,7 +328,7 @@ class BrowserViewModel @Inject constructor(
                     }
                 }
                 is BrowserInputSheet.ZipSelection -> {
-                    if (value.trim().isEmpty()) {
+                    if (!PathSafetyGuard.isValidEntryName(value)) {
                         _state.update { it.copy(inputError = QuickOpError.INVALID_NAME) }
                     } else {
                         dismissInputSheet()

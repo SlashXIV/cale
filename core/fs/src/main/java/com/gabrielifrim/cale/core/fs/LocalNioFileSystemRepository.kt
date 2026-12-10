@@ -29,7 +29,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import java.nio.file.AccessDeniedException
+import java.nio.file.DirectoryIteratorException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
@@ -215,7 +217,8 @@ class LocalNioFileSystemRepository @Inject constructor(
         while (queue.isNotEmpty() && emitted < MAX_SEARCH_RESULTS) {
             currentCoroutineContext().ensureActive()
             val dir = queue.removeFirst()
-            runCatching {
+            // Seules les erreurs d'accès d'un dossier sont ignorées ; l'annulation et l'aval remontent.
+            try {
                 Files.newDirectoryStream(dir).use { stream ->
                     for (entry in stream) {
                         currentCoroutineContext().ensureActive()
@@ -254,6 +257,9 @@ class LocalNioFileSystemRepository @Inject constructor(
                         }
                     }
                 }
+            } catch (_: IOException) {
+            } catch (_: SecurityException) {
+            } catch (_: DirectoryIteratorException) {
             }
         }
     }.flowOn(Dispatchers.IO)

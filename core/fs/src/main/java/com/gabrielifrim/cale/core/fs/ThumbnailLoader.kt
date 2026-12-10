@@ -61,6 +61,7 @@ class ThumbnailLoader @Inject constructor(
             if (diskFile.isFile) {
                 val cached = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
                 if (cached != null) {
+                    diskFile.setLastModified(System.currentTimeMillis()) // vrai LRU : la lecture rajeunit l'entrée
                     memoryCache.put(key, cached)
                     return@withContext cached
                 }
@@ -71,9 +72,14 @@ class ThumbnailLoader @Inject constructor(
                 val decoded = runCatching { decodeFresh(node, targetPx) }.getOrNull() ?: return@withPermit null
                 memoryCache.put(key, decoded)
                 runCatching {
-                    FileOutputStream(diskFile).use { out ->
-                        decoded.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                    // Écriture via un temporaire : une miniature tronquée ne doit jamais entrer en cache.
+                    val tmp = File(diskDir, "$key.tmp")
+                    FileOutputStream(tmp).use { out ->
+                        // PNG si transparence (le JPEG la noircit) ; BitmapFactory lit les deux quel que soit le nom.
+                        val format = if (decoded.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                        decoded.compress(format, 82, out)
                     }
+                    if (!tmp.renameTo(diskFile)) tmp.delete()
                     trimDiskCacheIfNeeded()
                 }
                 decoded

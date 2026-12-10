@@ -55,7 +55,7 @@ class FileOperationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
             operationsRepository.cancelActiveOperation()
-            stopCleanly(startId)
+            stopCleanly()
             return START_NOT_STICKY
         }
 
@@ -78,7 +78,7 @@ class FileOperationService : Service() {
             observerJob = scope.launch {
                 operationsRepository.activeOperation.collect { op ->
                     if (op == null || (op.status != OperationStatus.RUNNING && op.status != OperationStatus.WAITING_CONFLICT)) {
-                        stopCleanly(startId)
+                        stopCleanly()
                     } else {
                         val nm = getSystemService(NotificationManager::class.java)
                         nm?.notify(NOTIFICATION_ID, buildNotification(op))
@@ -92,7 +92,7 @@ class FileOperationService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         // Exigence Android 15+ : interrompre proprement le transfert avant le crash système.
         operationsRepository.cancelActiveOperation()
-        stopCleanly(startId)
+        stopCleanly()
     }
 
     override fun onDestroy() {
@@ -101,9 +101,10 @@ class FileOperationService : Service() {
         super.onDestroy()
     }
 
-    private fun stopCleanly(startId: Int) {
+    private fun stopCleanly() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf(startId)
+        // stopSelf(startId) avec l'identifiant du premier démarrage ne stoppait plus rien dès la 2e opération.
+        stopSelf()
     }
 
     private fun ensureChannel() {

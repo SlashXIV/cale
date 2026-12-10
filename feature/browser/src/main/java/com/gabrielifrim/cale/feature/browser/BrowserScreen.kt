@@ -76,6 +76,7 @@ import com.gabrielifrim.cale.core.domain.model.DirectoryError
 import com.gabrielifrim.cale.core.domain.model.FileNode
 import com.gabrielifrim.cale.core.domain.model.FileOpType
 import com.gabrielifrim.cale.core.domain.model.FsPath
+import com.gabrielifrim.cale.core.domain.model.OperationError
 import com.gabrielifrim.cale.core.domain.model.OperationProgress
 import com.gabrielifrim.cale.core.domain.model.OperationStatus
 import com.gabrielifrim.cale.core.domain.model.QuickOpError
@@ -690,8 +691,22 @@ private fun OperationStatusBanner(
                     .border(1.dp, colors.danger, CaleRadius.Inner)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
+                val subject = op.errorDetail.orEmpty()
+                val cause = when (op.error) {
+                    OperationError.TARGET_MISSING -> stringResource(R.string.browser_op_error_target_missing, subject)
+                    OperationError.INTO_ITSELF -> stringResource(R.string.browser_op_error_into_itself, subject)
+                    OperationError.NOT_ENOUGH_SPACE -> stringResource(R.string.browser_op_error_space)
+                    OperationError.ARCHIVE_MISSING -> stringResource(R.string.browser_op_error_archive_missing, subject)
+                    OperationError.UNSAFE_ARCHIVE_ENTRY -> stringResource(R.string.browser_op_error_unsafe_entry, subject)
+                    OperationError.INVALID_NAME -> stringResource(R.string.browser_op_error_invalid_name, subject)
+                    OperationError.TRASH_FAILED -> {
+                        val n = subject.toIntOrNull() ?: 0
+                        pluralStringResource(R.plurals.browser_op_error_trash, n, n)
+                    }
+                    OperationError.IO, null -> subject
+                }
                 BasicText(
-                    text = stringResource(R.string.browser_op_failed_prefix, op.errorDetail.orEmpty()),
+                    text = stringResource(R.string.browser_op_failed_prefix, cause),
                     style = typography.body.copy(color = colors.ink),
                     modifier = Modifier.weight(1f),
                 )
@@ -1026,7 +1041,7 @@ private fun NameInputSheet(
             onValueChange = { value = it },
             placeholder = hint,
             leadingIcon = CaleIcons.Rename,
-            clearContentDescription = stringResource(R.string.browser_filter_clear),
+            clearContentDescription = stringResource(R.string.browser_input_clear),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSubmit(value) }),
             focusRequester = focusRequester,

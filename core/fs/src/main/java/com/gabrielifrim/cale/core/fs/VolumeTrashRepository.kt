@@ -127,7 +127,14 @@ class VolumeTrashRepository @Inject constructor(
             sizeBytes = size,
             deletedAtEpochMs = System.currentTimeMillis(),
         )
-        File(metaDir, "$id.json").writeText(json.encodeToString(TrashMetaDto.serializer(), dto))
+        // Sans sa fiche, l'élément serait invisible, irrestaurable et jamais purgé : on annule le déplacement.
+        val metaWritten = runCatching {
+            File(metaDir, "$id.json").writeText(json.encodeToString(TrashMetaDto.serializer(), dto))
+        }.isSuccess
+        if (!metaWritten) {
+            runCatching { Files.move(target.toPath(), source.toPath()) }
+            return null
+        }
         mediaNotifier.notifyPaths(listOf(FsPath(source.absolutePath)))
 
         return TrashItem(
