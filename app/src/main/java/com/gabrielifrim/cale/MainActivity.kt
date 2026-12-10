@@ -15,6 +15,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import com.gabrielifrim.cale.core.domain.model.AppSettings
 import com.gabrielifrim.cale.core.domain.model.ThemePreference
 import com.gabrielifrim.cale.core.domain.repository.SettingsRepository
@@ -32,6 +36,8 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        // Démarrage à froid après un arrêt brutal (onStop non reçu) : on reverrouille aussi.
+        if (savedInstanceState == null) relockHiddenFiles()
 
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
@@ -68,6 +74,22 @@ class MainActivity : FragmentActivity() {
                     versionName = versionName,
                     onRequestBiometricAuth = ::authenticateBiometric,
                 )
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Le verrou biométrique vaut pour une session : sans cela, « fichiers cachés » restait
+        // activé indéfiniment après un seul déverrouillage. Pas de reverrouillage à la rotation.
+        if (!isChangingConfigurations) relockHiddenFiles()
+    }
+
+    private fun relockHiddenFiles() {
+        lifecycleScope.launch(NonCancellable) {
+            val current = settingsRepository.settings.first()
+            if (current.lockHiddenWithBiometrics && current.showHiddenFiles) {
+                settingsRepository.setShowHiddenFiles(false)
             }
         }
     }

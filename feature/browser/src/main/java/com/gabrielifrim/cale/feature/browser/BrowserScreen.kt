@@ -159,6 +159,7 @@ fun BrowserScreen(
 
     BackHandler {
         when {
+            state.pendingPermanentDelete.isNotEmpty() -> viewModel.cancelPermanentDelete()
             state.inspectNode != null -> viewModel.dismissInspectSheet()
             state.showBatchRenameSheet -> viewModel.dismissBatchRenameSheet()
             state.inputSheet != null -> viewModel.dismissInputSheet()
@@ -539,6 +540,35 @@ fun BrowserScreen(
                 onTrash = { viewModel.trashNode(sheetNode) },
                 onDismiss = { viewModel.selectNodeForSheet(null) },
             )
+        }
+
+        val pendingDelete = state.pendingPermanentDelete
+        if (pendingDelete.isNotEmpty()) {
+            CaleSheetOverlay(
+                dismissContentDescription = stringResource(R.string.browser_action_sheet_dismiss),
+                onDismiss = viewModel::cancelPermanentDelete,
+            ) {
+                CaleSectionHeading(text = stringResource(R.string.trash_confirm_delete_title))
+                Spacer(modifier = Modifier.height(8.dp))
+                BasicText(
+                    text = pluralStringResource(R.plurals.browser_confirm_permanent_body, pendingDelete.size, pendingDelete.size),
+                    style = CaleTheme.typography.body.copy(color = CaleTheme.colors.ink2),
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    CaleButton(
+                        text = stringResource(R.string.browser_cancel),
+                        onClick = viewModel::cancelPermanentDelete,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CaleButton(
+                        text = stringResource(R.string.trash_confirm_delete_title),
+                        onClick = viewModel::confirmPermanentDelete,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
 
         val inputSheet = state.inputSheet

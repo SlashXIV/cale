@@ -11,12 +11,20 @@ import android.provider.DocumentsContract.Root
 import android.provider.DocumentsProvider
 import android.webkit.MimeTypeMap
 import com.gabrielifrim.cale.R
+import com.gabrielifrim.cale.core.domain.logic.ConflictNameResolver
+import com.gabrielifrim.cale.core.domain.logic.PathSafetyGuard
 import java.io.File
 import java.io.FileNotFoundException
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
 
 /**
  * DocumentsProvider sortant exposant le stockage local de Cale aux autres applications Android
  * via le sélecteur SAF système (sans permission réseau ni dépendance externe).
+ *
+ * Garde-fous : la racine ne se supprime ni ne se renomme jamais (une app ayant reçu l'arbre
+ * pourrait sinon effacer tout le stockage) ; les éléments cachés (« . ») ne sont jamais exposés,
+ * sans quoi le verrou biométrique des fichiers cachés serait contourné ; liens jamais suivis.
  */
 class CaleDocumentsProvider : DocumentsProvider() {
 
@@ -61,7 +69,7 @@ class CaleDocumentsProvider : DocumentsProvider() {
         val result = MatrixCursor(projection ?: DEFAULT_DOCUMENT_PROJECTION)
         val parent = fileFor(parentDocumentId)
         val children = parent.listFiles().orEmpty()
-            .filterNot { it.name == ".CaleTrash" }
+            .filterNot { it.name.startsWith(".") }
             .sortedWith(compareByDescending<File> { it.isDirectory }.thenBy { it.name.lowercase() })
         for (child in children) {
             includeFile(result, child)
@@ -83,25 +91,32 @@ class CaleDocumentsProvider : DocumentsProvider() {
         val parent = fileFor(parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException(parentDocumentId)
         val cleanName = displayName.replace('/', '_').replace('\\', '_').trim()
-        val target = File(parent, cleanName)
-        val created = if (mimeType == Document.MIME_TYPE_DIR) target.mkdir() else target.createNewFile()
+        if (!PathSafetyGuard.isValidEntryName(cleanName) || cleanName.startsWith(".")) throw FileNotFoundException(displayName)
+        // Le contrat SAF attend un nom libre (« nom (1) ») plutôt qu'un échec en cas de collision.
+        val isDir = mimeType == Document.MIME_TYPE_DIR
+        val target = File(parent, ConflictNameResolver.resolveUniqueName(cleanName, isDir) { File(parent, it).exists() })
+        val created = if (isDir) target.mkdir() else target.createNewFile()
         if (!created) throw FileNotFoundException(target.absolutePath)
         return documentIdFor(target)
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
         val src = fileFor(documentId)
+        if (isRoot(src)) throw FileNotFoundException(documentId)
         val parent = src.parentFile ?: throw FileNotFoundException(documentId)
         val cleanName = displayName.replace('/', '_').replace('\\', '_').trim()
+        if (!PathSafetyGuard.isValidEntryName(cleanName) || cleanName.startsWith(".")) throw FileNotFoundException(displayName)
         val dst = File(parent, cleanName)
-        if (!src.renameTo(dst)) throw FileNotFoundException(dst.absolutePath)
+        if (dst.exists() || !src.renameTo(dst)) throw FileNotFoundException(dst.absolutePath)
         return documentIdFor(dst)
     }
 
+    @OptIn(ExperimentalPathApi::class)
     override fun deleteDocument(documentId: String) {
         val target = fileFor(documentId)
-        val ok = if (target.isDirectory) target.deleteRecursively() else target.delete()
-        if (!ok) throw FileNotFoundException(documentId)
+        if (isRoot(target)) throw FileNotFoundException(documentId)
+        // Version NIO : ne suit pas les liens symboliques (File.deleteRecursively les traverserait).
+        runCatching { target.toPath().deleteRecursively() }.getOrElse { throw FileNotFoundException(documentId) }
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
@@ -112,7 +127,9 @@ class CaleDocumentsProvider : DocumentsProvider() {
 
     private fun includeFile(cursor: MatrixCursor, file: File) {
         var flags = 0
-        if (file.canWrite()) {
+        if (isRoot(file)) {
+            if (file.canWrite()) flags = Document.FLAG_DIR_SUPPORTS_CREATE
+        } else if (file.canWrite()) {
             flags = if (file.isDirectory) {
                 flags or Document.FLAG_DIR_SUPPORTS_CREATE or Document.FLAG_SUPPORTS_DELETE or Document.FLAG_SUPPORTS_RENAME
             } else {
@@ -135,6 +152,8 @@ class CaleDocumentsProvider : DocumentsProvider() {
         }
     }
 
+    private fun isRoot(file: File): Boolean = file.canonicalPath == rootDir.canonicalPath
+
     private fun documentIdFor(file: File): String {
         val rootPath = rootDir.canonicalPath
         val targetPath = file.canonicalPath
@@ -150,6 +169,7 @@ class CaleDocumentsProvider : DocumentsProvider() {
             throw FileNotFoundException(documentId)
         }
         if (!target.exists()) throw FileNotFoundException(documentId)
+        if (rel.split('/').any { it.startsWith(".") }) throw FileNotFoundException(documentId)
         return target
     }
 

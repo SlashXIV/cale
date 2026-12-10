@@ -32,6 +32,14 @@ class FsUriSchemeTest {
     }
 
     @Test
+    fun `repere les chemins que la corbeille ne peut pas recevoir`() {
+        assertThat(FsUriScheme.isTrashBypassPath(FsPath("/storage/emulated/0/Android/data/com.jeu/save"))).isTrue()
+        assertThat(FsUriScheme.isTrashBypassPath(FsUriScheme.buildSafPath("content://usb", "doc"))).isTrue()
+        assertThat(FsUriScheme.isTrashBypassPath(FsPath("/storage/emulated/0/Android/media/x"))).isFalse()
+        assertThat(FsUriScheme.isTrashBypassPath(FsPath("/storage/emulated/0/Download/a.txt"))).isFalse()
+    }
+
+    @Test
     fun `reconnait les extensions d'archives et les racines de volumes`() {
         assertThat(FsUriScheme.isBrowsableArchiveName("sauvegarde.tar.gz")).isTrue()
         assertThat(FsUriScheme.isBrowsableArchiveName("pack.7z")).isTrue()

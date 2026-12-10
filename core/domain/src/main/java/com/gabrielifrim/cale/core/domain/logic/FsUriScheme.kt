@@ -43,6 +43,17 @@ object FsUriScheme {
     fun isSafPath(path: FsPath): Boolean = path.raw.startsWith(SAF_PREFIX)
     fun isLocalPath(path: FsPath): Boolean = !isArchivePath(path) && !isSafPath(path)
 
+    /**
+     * Chemins que la corbeille ne peut pas recevoir (support SAF/USB, `Android/data` et `obb`
+     * via Shizuku) : « Mettre en corbeille » y supprime définitivement, donc on confirme d'abord.
+     */
+    fun isTrashBypassPath(path: FsPath): Boolean {
+        if (isSafPath(path)) return true
+        val norm = path.raw.trimEnd('/')
+        return listOf("/storage/emulated/0/Android/data", "/storage/emulated/0/Android/obb")
+            .any { norm == it || norm.startsWith("$it/") }
+    }
+
     fun isBrowsableArchiveName(fileName: String): Boolean {
         val lower = fileName.lowercase(Locale.ROOT)
         if (lower.endsWith(".tar.gz") || lower.endsWith(".tar.bz2") || lower.endsWith(".tar.xz")) return true

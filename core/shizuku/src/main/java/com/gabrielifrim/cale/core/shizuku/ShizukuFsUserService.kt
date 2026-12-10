@@ -13,6 +13,8 @@ import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
+import kotlin.io.path.ExperimentalPathApi
+import kotlin.io.path.deleteRecursively
 import kotlin.system.exitProcess
 
 @Serializable
@@ -73,10 +75,12 @@ class ShizukuFsUserService : IShizukuFsService.Stub() {
         runCatching { Files.move(Paths.get(src), Paths.get(dst)); true }.getOrDefault(false)
     }
 
+    // Exécuté en uid shell : File.deleteRecursively suivrait un lien vers DCIM et l'effacerait.
+    // La version NIO supprime le lien sans le traverser.
+    @OptIn(ExperimentalPathApi::class)
     override fun deleteRecursive(path: String): Boolean = runCatching {
-        val target = File(path)
-        if (!target.exists()) return@runCatching true
-        if (target.isDirectory) target.deleteRecursively() else target.delete()
+        Paths.get(path).deleteRecursively()
+        true
     }.getOrDefault(false)
 
     override fun copyFile(src: String, dst: String): Boolean = runCatching {

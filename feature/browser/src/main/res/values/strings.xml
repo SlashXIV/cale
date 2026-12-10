@@ -152,6 +152,11 @@
     <string name="trash_delete_forever_cd">Supprimer définitivement %1$s</string>
     <string name="trash_confirm_empty_title">Vider la corbeille</string>
     <string name="trash_confirm_empty_body">Tous les éléments en corbeille seront supprimés définitivement, sans retour possible.</string>
+    <plurals name="browser_confirm_permanent_body">
+        <item quantity="one">%1$d élément est sur un support USB, SAF ou dans Android/data, où la corbeille ne peut pas le recevoir : il sera supprimé définitivement, sans retour possible.</item>
+        <item quantity="many">Ces %1$d d’éléments sont sur un support USB, SAF ou dans Android/data, où la corbeille ne peut pas les recevoir : ils seront supprimés définitivement, sans retour possible.</item>
+        <item quantity="other">Ces %1$d éléments sont sur un support USB, SAF ou dans Android/data, où la corbeille ne peut pas les recevoir : ils seront supprimés définitivement, sans retour possible.</item>
+    </plurals>
     <string name="trash_confirm_delete_title">Supprimer définitivement</string>
     <string name="trash_confirm_delete_body">« %1$s » sera supprimé définitivement, sans retour possible.</string>
     <string name="trash_delete_forever_btn">Supprimer</string>

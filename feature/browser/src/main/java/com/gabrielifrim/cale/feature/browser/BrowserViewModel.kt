@@ -73,6 +73,8 @@ data class BrowserUiState(
     val inputSheet: BrowserInputSheet? = null,
     val inputError: QuickOpError? = null,
     val showBatchRenameSheet: Boolean = false,
+    /** Éléments hors corbeille en attente de confirmation de suppression définitive. */
+    val pendingPermanentDelete: List<FsPath> = emptyList(),
     val inspectNode: FileNode? = null,
     val inspectChecksums: FileChecksums? = null,
     val inspectChecksumsLoading: Boolean = false,
@@ -383,13 +385,32 @@ class BrowserViewModel @Inject constructor(
         val items = _state.value.selectedPaths.toList()
         if (items.isNotEmpty()) {
             clearSelection()
-            operationsRepository.startTrash(items)
+            requestTrash(items)
         }
     }
 
     fun trashNode(node: FileNode) {
         _state.update { it.copy(selectedNodeForSheet = null) }
-        operationsRepository.startTrash(listOf(node.path))
+        requestTrash(listOf(node.path))
+    }
+
+    // Hors corbeille (SAF/USB, Android/data) la suppression est définitive : confirmation d'abord.
+    private fun requestTrash(items: List<FsPath>) {
+        if (items.any(FsUriScheme::isTrashBypassPath)) {
+            _state.update { it.copy(pendingPermanentDelete = items) }
+        } else {
+            operationsRepository.startTrash(items)
+        }
+    }
+
+    fun confirmPermanentDelete() {
+        val items = _state.value.pendingPermanentDelete
+        _state.update { it.copy(pendingPermanentDelete = emptyList()) }
+        if (items.isNotEmpty()) operationsRepository.startTrash(items)
+    }
+
+    fun cancelPermanentDelete() {
+        _state.update { it.copy(pendingPermanentDelete = emptyList()) }
     }
 
     fun undoTrash(trashIds: List<String>) {
