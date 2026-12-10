@@ -174,7 +174,6 @@ fun StorageAnalyzerScreen(
                             },
                             onTrash = {
                                 viewModel.trashNode(child)
-                                viewModel.rescan()
                             },
                         )
                     }

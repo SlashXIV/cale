@@ -43,7 +43,8 @@ class ThumbnailLoader @Inject constructor(
     }
 
     fun supportsThumbnail(node: FileNode): Boolean {
-        if (node.isDirectory || node.sizeBytes <= 0L) return false
+        if (node.isDirectory) return !node.ownerPackageName.isNullOrBlank()
+        if (node.sizeBytes <= 0L) return false
         return when (node.kind) {
             FileKind.IMAGE, FileKind.VIDEO, FileKind.APK -> true
             FileKind.DOCUMENT -> node.extension == "pdf"
@@ -88,6 +89,10 @@ class ThumbnailLoader @Inject constructor(
     }
 
     private fun decodeFresh(node: FileNode, targetPx: Int): Bitmap? {
+        if (node.isDirectory) {
+            val pkg = node.ownerPackageName ?: return null
+            return decodeInstalledAppIcon(pkg, targetPx)
+        }
         val file = File(node.path.raw)
         if (!file.isFile) return null
         return when {
@@ -97,6 +102,15 @@ class ThumbnailLoader @Inject constructor(
             node.extension == "pdf" -> decodePdf(file, targetPx)
             else -> null
         }
+    }
+
+    private fun decodeInstalledAppIcon(packageName: String, targetPx: Int): Bitmap? {
+        val drawable = runCatching { context.packageManager.getApplicationIcon(packageName) }.getOrNull() ?: return null
+        val bmp = createBitmap(targetPx, targetPx)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, targetPx, targetPx)
+        drawable.draw(canvas)
+        return bmp
     }
 
     private fun decodeImage(file: File, targetPx: Int): Bitmap? {

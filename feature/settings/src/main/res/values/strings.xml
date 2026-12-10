@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="fr">
     <string name="settings_title">Réglages</string>
     <string name="settings_back">Retour</string>
     <string name="settings_appearance_heading">Apparence</string>
@@ -13,8 +13,21 @@
     <string name="settings_preferences_heading">Explorateur</string>
     <string name="settings_hidden_title">Afficher les fichiers cachés</string>
     <string name="settings_hidden_desc">Affiche les fichiers et dossiers commençant par un point.</string>
+    <string name="settings_hidden_biometric_title">Verrouiller les fichiers cachés</string>
+    <string name="settings_hidden_biometric_desc">Demande l’empreinte ou le code système pour activer ou modifier l’affichage des fichiers cachés.</string>
+    <string name="settings_biometric_prompt_title">Fichiers cachés verrouillés</string>
+    <string name="settings_biometric_prompt_subtitle">Confirme ton identité pour modifier ce réglage.</string>
+    <string name="settings_biometric_unavailable">Aucun verrouillage d’écran ou capteur biométrique n’est configuré sur cet appareil.</string>
     <string name="settings_haptics_title">Vibrations</string>
     <string name="settings_haptics_desc">Retour tactile discret sur les choix et validations.</string>
+    <string name="settings_shizuku_heading">Accès privilégié (Shizuku)</string>
+    <string name="settings_shizuku_desc">Permet de parcourir Android/data et Android/obb sans root via Shizuku ou Shizuku Fork.</string>
+    <string name="settings_shizuku_status_not_installed">Shizuku non installé</string>
+    <string name="settings_shizuku_status_not_running">Service Shizuku arrêté</string>
+    <string name="settings_shizuku_status_denied">Permission Shizuku requise</string>
+    <string name="settings_shizuku_status_ready">Connecté · Android/data et obb actifs</string>
+    <string name="settings_shizuku_authorize">Autoriser Shizuku</string>
+    <string name="settings_shizuku_refresh">Actualiser</string>
     <string name="settings_state_on">Activé</string>
     <string name="settings_state_off">Désactivé</string>
     <string name="settings_about_heading">À propos</string>

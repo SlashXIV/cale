@@ -46,6 +46,7 @@ class DataStoreSettingsRepository @Inject constructor(
     private val keyMotion = stringPreferencesKey("motion")
     private val keyHaptics = booleanPreferencesKey("haptics")
     private val keyShowHidden = booleanPreferencesKey("show_hidden")
+    private val keyLockHiddenBiometric = booleanPreferencesKey("lock_hidden_biometric")
     private val keyFavorites = stringSetPreferencesKey("pinned_favorites")
     private val keyTabsJson = stringPreferencesKey("browser_tabs_json")
     private val keyActiveTabId = stringPreferencesKey("active_tab_id")
@@ -58,6 +59,7 @@ class DataStoreSettingsRepository @Inject constructor(
             motion = enumOrDefault(prefs[keyMotion], MotionPreference.EXPRESSIVE),
             hapticsEnabled = prefs[keyHaptics] ?: true,
             showHiddenFiles = prefs[keyShowHidden] ?: false,
+            lockHiddenWithBiometrics = prefs[keyLockHiddenBiometric] ?: false,
         )
     }
 
@@ -109,6 +111,10 @@ class DataStoreSettingsRepository @Inject constructor(
 
     override suspend fun setShowHiddenFiles(show: Boolean) {
         context.caleDataStore.edit { it[keyShowHidden] = show }
+    }
+
+    override suspend fun setLockHiddenWithBiometrics(locked: Boolean) {
+        context.caleDataStore.edit { it[keyLockHiddenBiometric] = locked }
     }
 
     override suspend fun setFolderSort(path: FsPath, sort: SortSpec) {

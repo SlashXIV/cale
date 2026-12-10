@@ -2,15 +2,18 @@ package com.gabrielifrim.cale
 
 import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gabrielifrim.cale.core.domain.model.AppSettings
 import com.gabrielifrim.cale.core.domain.model.ThemePreference
@@ -21,7 +24,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     @Inject
     lateinit var settingsRepository: SettingsRepository
@@ -32,7 +35,7 @@ class MainActivity : ComponentActivity() {
 
         val versionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-        }.getOrDefault("0.1.0")
+        }.getOrDefault("0.4.0")
 
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle(
@@ -61,8 +64,42 @@ class MainActivity : ComponentActivity() {
                 motionLevel = motionLevel,
                 hapticsEnabled = settings.hapticsEnabled,
             ) {
-                CaleNavHost(versionName = versionName)
+                CaleNavHost(
+                    versionName = versionName,
+                    onRequestBiometricAuth = ::authenticateBiometric,
+                )
             }
         }
+    }
+
+    private fun authenticateBiometric(
+        title: String,
+        subtitle: String,
+        onSuccess: () -> Unit,
+        onUnavailable: () -> Unit,
+    ) {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val manager = BiometricManager.from(this)
+        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onUnavailable()
+            return
+        }
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+            },
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(info)
     }
 }

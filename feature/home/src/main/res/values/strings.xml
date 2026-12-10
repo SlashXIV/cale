@@ -39,4 +39,7 @@
     <string name="home_saf_mount_cta">Monter un dossier (USB / SAF)</string>
     <string name="home_saf_tag">SAF</string>
     <string name="home_saf_unmount_cd">Détacher %1$s</string>
+    <string name="home_section_tools">Outils</string>
+    <string name="home_tool_dual_pane">Double panneau</string>
+    <string name="home_tool_duplicates">Doublons exacts</string>
 </resources>

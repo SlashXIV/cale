@@ -26,6 +26,7 @@ include(":app")
 include(":core:domain")
 include(":core:data")
 include(":core:fs")
+include(":core:shizuku")
 include(":core:ui")
 
 include(":feature:home")

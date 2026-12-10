@@ -47,6 +47,7 @@ data class FileNode(
     val lastModifiedEpochMs: Long,
     val childCount: Int? = null,
     val extension: String = "",
+    val ownerPackageName: String? = null,
 ) {
     val stableId: String get() = path.raw
 }
@@ -128,6 +129,7 @@ data class AppSettings(
     val motion: MotionPreference = MotionPreference.EXPRESSIVE,
     val hapticsEnabled: Boolean = true,
     val showHiddenFiles: Boolean = false,
+    val lockHiddenWithBiometrics: Boolean = false,
 )
 
 sealed interface DirectoryError {

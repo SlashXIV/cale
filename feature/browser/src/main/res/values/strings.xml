@@ -238,4 +238,38 @@
     <string name="analyzer_open_folder">Ouvrir dans l’explorateur</string>
     <string name="analyzer_trash_item_cd">Mettre %1$s en corbeille</string>
     <string name="analyzer_item_size_pct">%1$s · %2$d %%</string>
+
+    <string name="dual_title">Double panneau</string>
+    <string name="dual_diff_toggle">Comparer</string>
+    <string name="dual_diff_only_changes">Différences</string>
+    <string name="dual_diff_counts">G : %1$d · D : %2$d · Mod : %3$d</string>
+    <string name="dual_diff_identical_all">Les deux dossiers sont identiques.</string>
+    <string name="dual_diff_only_left">Uniquement à gauche</string>
+    <string name="dual_diff_only_right">Uniquement à droite</string>
+    <string name="dual_diff_different">Taille ou date différente</string>
+    <string name="dual_diff_identical">Identique</string>
+    <string name="dual_sync_right">Copier →</string>
+    <string name="dual_sync_left">← Copier</string>
+    <string name="dual_copy_other">Copier vers l’autre</string>
+    <string name="dual_move_other">Déplacer vers l’autre</string>
+    <string name="dual_up_left_cd">Dossier parent (gauche)</string>
+    <string name="dual_up_right_cd">Dossier parent (droite)</string>
+
+    <string name="dup_title">Doublons exacts</string>
+    <string name="dup_phase_sizes">Analyse des tailles…</string>
+    <string name="dup_phase_hashing">Vérification SHA-256…</string>
+    <string name="dup_empty_title">Aucun doublon détecté</string>
+    <string name="dup_empty_body">Tous les fichiers analysés ont un contenu unique.</string>
+    <string name="dup_keep_newest">Garder récents</string>
+    <string name="dup_keep_oldest">Garder anciens</string>
+    <plurals name="dup_groups_count">
+        <item quantity="one">%1$d groupe</item>
+        <item quantity="many">%1$d groupes</item>
+        <item quantity="other">%1$d groupes</item>
+    </plurals>
+    <plurals name="dup_trash_selected_cta">
+        <item quantity="one">Mettre %1$d doublon en corbeille (%2$s)</item>
+        <item quantity="many">Mettre %1$d doublons en corbeille (%2$s)</item>
+        <item quantity="other">Mettre %1$d doublons en corbeille (%2$s)</item>
+    </plurals>
 </resources>

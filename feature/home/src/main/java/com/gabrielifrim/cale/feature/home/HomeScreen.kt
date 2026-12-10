@@ -63,6 +63,8 @@ import kotlin.math.roundToInt
 fun HomeScreen(
     onOpenPath: (FsPath) -> Unit,
     onOpenAnalyzer: (FsPath) -> Unit,
+    onOpenDualPane: () -> Unit,
+    onOpenDuplicates: (FsPath) -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
@@ -236,6 +238,48 @@ fun HomeScreen(
                     onOpenTrash()
                 },
             )
+        }
+
+        item(key = "tools_heading") {
+            CaleSectionHeading(text = stringResource(R.string.home_section_tools))
+        }
+        item(key = "tools_row") {
+            val wideFont = LocalDensity.current.fontScale >= 1.4f
+            val primaryRoot = primary?.rootPath ?: FsPath("/storage/emulated/0")
+            if (wideFont) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CaleButton(
+                        text = stringResource(R.string.home_tool_dual_pane),
+                        onClick = onOpenDualPane,
+                        primary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    CaleButton(
+                        text = stringResource(R.string.home_tool_duplicates),
+                        onClick = { onOpenDuplicates(primaryRoot) },
+                        primary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    CaleButton(
+                        text = stringResource(R.string.home_tool_dual_pane),
+                        onClick = onOpenDualPane,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                    CaleButton(
+                        text = stringResource(R.string.home_tool_duplicates),
+                        onClick = { onOpenDuplicates(primaryRoot) },
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
 
         item(key = "favorites_heading") {

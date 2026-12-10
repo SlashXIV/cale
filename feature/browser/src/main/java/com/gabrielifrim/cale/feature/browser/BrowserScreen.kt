@@ -1344,7 +1344,7 @@ private fun NameInputSheet(
 }
 
 @Composable
-private fun ConflictResolutionSheet(
+internal fun ConflictResolutionSheet(
     prompt: ConflictPrompt,
     dateFormatter: DateFormat,
     onDecide: (ConflictDecision) -> Unit,

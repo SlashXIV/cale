@@ -17,10 +17,12 @@ import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
 import com.gabrielifrim.cale.core.domain.model.FileKind
 import com.gabrielifrim.cale.core.domain.model.FileNode
 import com.gabrielifrim.cale.core.domain.model.FsPath
+import com.gabrielifrim.cale.core.domain.model.ShizukuStatus
 import com.gabrielifrim.cale.core.domain.model.StorageCategory
 import com.gabrielifrim.cale.core.domain.model.StorageCategoryUsage
 import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
 import com.gabrielifrim.cale.core.domain.repository.FileSystemRepository
+import com.gabrielifrim.cale.core.domain.repository.ShizukuFileSystemGateway
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -50,6 +52,7 @@ class LocalNioFileSystemRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val archiveEngine: ArchiveEngine,
     private val safDelegate: SafFileSystemDelegate,
+    private val shizukuGateway: ShizukuFileSystemGateway,
 ) : FileSystemRepository {
 
     override fun hasAllFilesAccess(): Boolean =
@@ -119,6 +122,12 @@ class LocalNioFileSystemRepository @Inject constructor(
         if (FsUriScheme.isSafPath(path)) {
             return@withContext safDelegate.listDirectory(path, includeHidden)
         }
+        if (shizukuGateway.isRestrictedAndroidPath(path)) {
+            shizukuGateway.refreshStatus()
+            if (shizukuGateway.status.value == ShizukuStatus.READY) {
+                return@withContext shizukuGateway.listDirectory(path, includeHidden)
+            }
+        }
         if (!hasAllFilesAccess()) {
             return@withContext DirectoryListingResult.Failure(path, DirectoryError.PermissionMissing)
         }
@@ -149,6 +158,14 @@ class LocalNioFileSystemRepository @Inject constructor(
                     val isDir = attrs.isDirectory || (isSymlink && Files.isDirectory(entry))
                     val ext = if (isDir) "" else FileKindClassifier.extractExtension(name)
                     val kind = FileKindClassifier.classify(name, isDir)
+                    val normParent = path.raw.trimEnd('/')
+                    val ownerPkg = if (isDir && name.contains('.') &&
+                        (normParent == "/storage/emulated/0/Android/data" || normParent == "/storage/emulated/0/Android/obb")
+                    ) {
+                        name
+                    } else {
+                        null
+                    }
 
                     nodes += FileNode(
                         path = FsPath(entry.toString()),
@@ -161,6 +178,7 @@ class LocalNioFileSystemRepository @Inject constructor(
                         lastModifiedEpochMs = attrs.lastModifiedTime().toMillis(),
                         childCount = null,
                         extension = ext,
+                        ownerPackageName = ownerPkg,
                     )
                 }
             }

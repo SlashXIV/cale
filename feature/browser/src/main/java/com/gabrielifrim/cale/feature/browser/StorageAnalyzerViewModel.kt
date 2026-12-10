@@ -40,6 +40,11 @@ class StorageAnalyzerViewModel @Inject constructor(
     private var scanJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            operationsRepository.operationCompletedTick.collect { tick ->
+                if (tick > 0L) rescan()
+            }
+        }
         rescan()
     }
 

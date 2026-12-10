@@ -13,6 +13,8 @@ import com.gabrielifrim.cale.core.ui.motion.CaleMotion
 import com.gabrielifrim.cale.core.ui.motion.MotionLevel
 import com.gabrielifrim.cale.core.ui.theme.CaleTheme
 import com.gabrielifrim.cale.feature.browser.BrowserScreen
+import com.gabrielifrim.cale.feature.browser.DualPaneScreen
+import com.gabrielifrim.cale.feature.browser.DuplicatesScreen
 import com.gabrielifrim.cale.feature.browser.StorageAnalyzerScreen
 import com.gabrielifrim.cale.feature.browser.TextViewerScreen
 import com.gabrielifrim.cale.feature.browser.TrashScreen
@@ -38,8 +40,17 @@ private data class TextViewerRoute(val path: String)
 @Serializable
 private data class AnalyzerRoute(val path: String)
 
+@Serializable
+private data object DualPaneRoute
+
+@Serializable
+private data class DuplicatesRoute(val path: String)
+
 @Composable
-fun CaleNavHost(versionName: String) {
+fun CaleNavHost(
+    versionName: String,
+    onRequestBiometricAuth: (title: String, subtitle: String, onSuccess: () -> Unit, onUnavailable: () -> Unit) -> Unit,
+) {
     val navController = rememberNavController()
     val motion = CaleTheme.motion
 
@@ -66,6 +77,8 @@ fun CaleNavHost(versionName: String) {
             HomeScreen(
                 onOpenPath = { path -> navController.navigate(BrowserRoute(path.raw)) },
                 onOpenAnalyzer = { path -> navController.navigate(AnalyzerRoute(path.raw)) },
+                onOpenDualPane = { navController.navigate(DualPaneRoute) },
+                onOpenDuplicates = { path -> navController.navigate(DuplicatesRoute(path.raw)) },
                 onOpenTrash = { navController.navigate(TrashRoute) },
                 onOpenSettings = { navController.navigate(SettingsRoute) },
             )
@@ -82,6 +95,7 @@ fun CaleNavHost(versionName: String) {
             SettingsScreen(
                 versionName = versionName,
                 onBack = { navController.popBackStack() },
+                onRequestBiometricAuth = onRequestBiometricAuth,
             )
         }
         composable<TrashRoute> {
@@ -98,6 +112,16 @@ fun CaleNavHost(versionName: String) {
             StorageAnalyzerScreen(
                 onBack = { navController.popBackStack() },
                 onOpenInBrowser = { path -> navController.navigate(BrowserRoute(path.raw)) },
+            )
+        }
+        composable<DualPaneRoute> {
+            DualPaneScreen(
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable<DuplicatesRoute> {
+            DuplicatesScreen(
+                onBack = { navController.popBackStack() },
             )
         }
     }

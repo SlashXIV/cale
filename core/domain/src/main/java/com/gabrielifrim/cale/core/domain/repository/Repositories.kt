@@ -8,6 +8,7 @@ import com.gabrielifrim.cale.core.domain.model.ClipboardState
 import com.gabrielifrim.cale.core.domain.model.ConflictDecision
 import com.gabrielifrim.cale.core.domain.model.DirectoryListingResult
 import com.gabrielifrim.cale.core.domain.model.DiskAnalysisProgress
+import com.gabrielifrim.cale.core.domain.model.DuplicateScanProgress
 import com.gabrielifrim.cale.core.domain.model.FavoriteFolder
 import com.gabrielifrim.cale.core.domain.model.FileChecksums
 import com.gabrielifrim.cale.core.domain.model.FileNode
@@ -17,6 +18,7 @@ import com.gabrielifrim.cale.core.domain.model.MotionPreference
 import com.gabrielifrim.cale.core.domain.model.OperationProgress
 import com.gabrielifrim.cale.core.domain.model.QuickOpResult
 import com.gabrielifrim.cale.core.domain.model.SafTreeRoot
+import com.gabrielifrim.cale.core.domain.model.ShizukuStatus
 import com.gabrielifrim.cale.core.domain.model.SortSpec
 import com.gabrielifrim.cale.core.domain.model.StorageVolumeInfo
 import com.gabrielifrim.cale.core.domain.model.TextPreviewContent
@@ -68,6 +70,19 @@ interface FileInspectionRepository {
     suspend fun inspectApk(path: FsPath): ApkInspectInfo?
     suspend fun readTextPreview(path: FsPath, maxBytes: Int = 512 * 1024): TextPreviewContent?
     fun analyzeDirectory(root: FsPath): Flow<DiskAnalysisProgress>
+    fun findDuplicates(root: FsPath): Flow<DuplicateScanProgress>
+}
+
+interface ShizukuFileSystemGateway {
+    val status: StateFlow<ShizukuStatus>
+    fun refreshStatus()
+    fun requestPermission()
+    fun isRestrictedAndroidPath(path: FsPath): Boolean
+    suspend fun listDirectory(path: FsPath, includeHidden: Boolean): DirectoryListingResult
+    suspend fun createFolder(parent: FsPath, name: String): QuickOpResult
+    suspend fun rename(path: FsPath, newName: String): QuickOpResult
+    suspend fun delete(path: FsPath): Boolean
+    suspend fun copyFile(source: FsPath, target: FsPath): Boolean
 }
 
 interface TrashRepository {
@@ -90,6 +105,7 @@ interface SettingsRepository {
     suspend fun setMotion(motion: MotionPreference)
     suspend fun setHapticsEnabled(enabled: Boolean)
     suspend fun setShowHiddenFiles(show: Boolean)
+    suspend fun setLockHiddenWithBiometrics(locked: Boolean)
     suspend fun setFolderSort(path: FsPath, sort: SortSpec)
     suspend fun setFolderViewMode(path: FsPath, viewMode: ViewMode)
     suspend fun toggleFavorite(folder: FavoriteFolder)

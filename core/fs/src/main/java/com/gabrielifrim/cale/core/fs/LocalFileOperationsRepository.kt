@@ -16,7 +16,9 @@ import com.gabrielifrim.cale.core.domain.model.OperationProgress
 import com.gabrielifrim.cale.core.domain.model.OperationStatus
 import com.gabrielifrim.cale.core.domain.model.QuickOpError
 import com.gabrielifrim.cale.core.domain.model.QuickOpResult
+import com.gabrielifrim.cale.core.domain.model.ShizukuStatus
 import com.gabrielifrim.cale.core.domain.repository.FileOperationsRepository
+import com.gabrielifrim.cale.core.domain.repository.ShizukuFileSystemGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +67,7 @@ class LocalFileOperationsRepository @Inject constructor(
     private val serviceController: OperationServiceController,
     private val archiveEngine: ArchiveEngine,
     private val safDelegate: SafFileSystemDelegate,
+    private val shizukuGateway: ShizukuFileSystemGateway,
 ) : FileOperationsRepository {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -101,6 +104,11 @@ class LocalFileOperationsRepository @Inject constructor(
             if (res == QuickOpResult.Success) bumpCompletedTick()
             return@withContext res
         }
+        if (shizukuGateway.isRestrictedAndroidPath(parent) && shizukuGateway.status.value == ShizukuStatus.READY) {
+            val res = shizukuGateway.createFolder(parent, clean)
+            if (res == QuickOpResult.Success) bumpCompletedTick()
+            return@withContext res
+        }
         val parentDir = File(parent.raw)
         if (!parentDir.isDirectory) return@withContext QuickOpResult.Failure(QuickOpError.NOT_FOUND)
         val target = File(parentDir, clean)
@@ -117,6 +125,11 @@ class LocalFileOperationsRepository @Inject constructor(
         if (!PathSafetyGuard.isValidEntryName(clean)) return@withContext QuickOpResult.Failure(QuickOpError.INVALID_NAME)
         if (FsUriScheme.isSafPath(path)) {
             val res = safDelegate.rename(path, clean)
+            if (res == QuickOpResult.Success) bumpCompletedTick()
+            return@withContext res
+        }
+        if (shizukuGateway.isRestrictedAndroidPath(path) && shizukuGateway.status.value == ShizukuStatus.READY) {
+            val res = shizukuGateway.rename(path, clean)
             if (res == QuickOpResult.Success) bumpCompletedTick()
             return@withContext res
         }
@@ -209,6 +222,11 @@ class LocalFileOperationsRepository @Inject constructor(
                     val name = safDelegate.queryDisplayName(srcPath) ?: srcPath.fileName
                     ctx.report(currentFileName = name, processedFiles = index)
                     if (safDelegate.delete(srcPath)) safDeleted++
+                    continue
+                }
+                if (shizukuGateway.isRestrictedAndroidPath(srcPath) && shizukuGateway.status.value == ShizukuStatus.READY) {
+                    ctx.report(currentFileName = srcPath.fileName, processedFiles = index)
+                    if (shizukuGateway.delete(srcPath)) safDeleted++
                     continue
                 }
                 val file = File(srcPath.raw)
