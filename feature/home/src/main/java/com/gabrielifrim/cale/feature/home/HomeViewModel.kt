@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,12 +43,14 @@ class HomeViewModel @Inject constructor(
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
+    private val refreshTick = MutableStateFlow(0)
+
     init {
-        refresh()
+        // Pas de refresh() ici : l'écran le déclenche à chaque ON_RESUME, y compris le premier.
         viewModelScope.launch {
-            combine(settingsRepository.settings, settingsRepository.pinnedFavorites) { settings, pinned ->
+            combine(settingsRepository.settings, settingsRepository.pinnedFavorites, refreshTick) { settings, pinned, _ ->
                 settings.showHiddenFiles to pinned
-            }.collect { (showHidden, pinned) ->
+            }.collectLatest { (showHidden, pinned) ->
                 loadFavorites(showHidden, pinned)
             }
         }
@@ -64,16 +67,9 @@ class HomeViewModel @Inject constructor(
                     isLoading = false,
                 )
             }
-            if (hasAccess) {
-                val defaults = fsRepository.getDefaultFavorites()
-                val existingPinned = _state.value.favorites.filter { !it.folder.isPinnedDefault }.map { it.folder }
-                val merged = mergeFavorites(defaults, existingPinned)
-                val items = merged.map { fav ->
-                    FavoriteItemUi(fav, fsRepository.getChildCount(fav.path, includeHidden = false))
-                }
-                _state.update { it.copy(favorites = items) }
-            }
         }
+        // Recompte les favoris (l'accès a pu être accordé dans les paramètres Android).
+        refreshTick.update { it + 1 }
     }
 
     private suspend fun loadFavorites(showHidden: Boolean, pinned: List<FavoriteFolder>) {

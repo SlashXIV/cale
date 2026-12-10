@@ -9,7 +9,7 @@
     <string name="settings_motion_heading">Ambiance</string>
     <string name="settings_motion_expressive">Expressive</string>
     <string name="settings_motion_sobre">Sobre</string>
-    <string name="settings_motion_hint">Le réglage Android « Supprimer les animations » a toujours priorité.</string>
+    <string name="settings_motion_hint">Le réglage Android « Supprimer les animations » a toujours priorité.</string>
     <string name="settings_preferences_heading">Explorateur</string>
     <string name="settings_hidden_title">Afficher les fichiers cachés</string>
     <string name="settings_hidden_desc">Affiche les fichiers et dossiers commençant par un point.</string>

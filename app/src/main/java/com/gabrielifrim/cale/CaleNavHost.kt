@@ -9,8 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.toRoute
-import com.gabrielifrim.cale.core.domain.model.FsPath
 import com.gabrielifrim.cale.core.ui.motion.CaleMotion
 import com.gabrielifrim.cale.core.ui.motion.MotionLevel
 import com.gabrielifrim.cale.core.ui.theme.CaleTheme
@@ -58,10 +56,9 @@ fun CaleNavHost(versionName: String) {
                 onOpenSettings = { navController.navigate(SettingsRoute) },
             )
         }
-        composable<BrowserRoute> { backStackEntry ->
-            val route = backStackEntry.toRoute<BrowserRoute>()
+        // BrowserViewModel lit l'argument « path » dans son SavedStateHandle.
+        composable<BrowserRoute> {
             BrowserScreen(
-                initialPath = FsPath(route.path),
                 onBackToHome = { navController.popBackStack() },
             )
         }

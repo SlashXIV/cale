@@ -6,6 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -358,7 +360,8 @@ fun CaleSheetOverlay(
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
                 .background(colors.surface2)
                 .border(1.dp, colors.edge, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-                .clickable(enabled = false) {}
+                // Consomme les appuis sur la feuille : sans cela, ils remontent au voile et la ferment.
+                .pointerInput(Unit) { detectTapGestures { } }
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             content = content,
         )

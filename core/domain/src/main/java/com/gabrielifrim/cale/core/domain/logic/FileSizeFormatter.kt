@@ -20,12 +20,13 @@ object FileSizeFormatter {
 
         var value = bytes.toDouble()
         var unitIdx = 0
-        while (value >= 1_000.0 && unitIdx < units.lastIndex) {
+        // Seuils après arrondi : 999 960 o donne « 1,0 Mo », jamais « 1000 Ko ».
+        while (value >= 999.5 && unitIdx < units.lastIndex) {
             value /= 1_000.0
             unitIdx++
         }
         val pattern = when {
-            value >= 100.0 -> "0"
+            value >= 99.95 -> "0"
             else -> "0.0"
         }
         val formatted = DecimalFormat(pattern, frenchSymbols).format(value)

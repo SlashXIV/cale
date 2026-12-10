@@ -3,10 +3,10 @@
     <string name="home_brand">Cale</string>
     <string name="home_action_settings">Réglages</string>
     <string name="home_permission_title">Accès aux fichiers requis</string>
-    <string name="home_permission_body">Cale fonctionne entièrement hors ligne et sans compte. L’autorisation « Tous les fichiers » lui permet de parcourir le stockage interne et les supports USB.</string>
+    <string name="home_permission_body">Cale fonctionne entièrement hors ligne et sans compte. L’autorisation « Tous les fichiers » lui permet de parcourir le stockage interne et les supports USB.</string>
     <string name="home_permission_cta">Autoriser l’accès</string>
     <string name="home_storage_internal">Stockage interne</string>
-    <string name="home_storage_free_percent">%1$d %% libre</string>
+    <string name="home_storage_free_percent">%1$d %% libre</string>
     <string name="home_storage_free_value">%1$s libres</string>
     <string name="home_storage_total_ratio">sur %1$s</string>
     <string name="home_storage_used_total">%1$s / %2$s</string>

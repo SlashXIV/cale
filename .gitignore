@@ -28,6 +28,8 @@ keystore.properties
 docs/
 CLAUDE.md
 .claude/
+# Planche de DA et brouillons (l'icône retenue vit dans design/icon/)
+dev/
 
 # Système
 .DS_Store

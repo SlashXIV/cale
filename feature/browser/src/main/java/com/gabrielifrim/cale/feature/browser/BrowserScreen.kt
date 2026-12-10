@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,8 +43,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -77,14 +76,9 @@ import java.util.Locale
 
 @Composable
 fun BrowserScreen(
-    initialPath: FsPath,
     onBackToHome: () -> Unit,
     viewModel: BrowserViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(initialPath) {
-        viewModel.openPath(initialPath)
-    }
-
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -709,8 +703,9 @@ private fun SortSheet(
                 .clip(CaleRadius.Inner)
                 .background(colors.recess)
                 .border(1.dp, if (current.foldersFirst) colors.accent else colors.edgeSubtle, CaleRadius.Inner)
-                .semantics { role = Role.Checkbox }
-                .clickable { onUpdate(current.copy(foldersFirst = !current.foldersFirst)) }
+                .toggleable(value = current.foldersFirst, role = Role.Checkbox) { checked ->
+                    onUpdate(current.copy(foldersFirst = checked))
+                }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             BasicText(

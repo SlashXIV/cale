@@ -33,9 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -252,11 +249,7 @@ private fun PrimaryStorageCard(
     CaleCard(
         modifier = Modifier
             .fillMaxWidth()
-            .semantics {
-                contentDescription = openCd
-                role = Role.Button
-            }
-            .clickable(onClick = onClick),
+            .clickable(onClickLabel = openCd, role = Role.Button, onClick = onClick),
     ) {
         if (wideFont) {
             BasicText(
@@ -324,7 +317,7 @@ private fun PrimaryStorageCard(
             Spacer(modifier = Modifier.height(12.dp))
             val legendCols = if (wideFont) 1 else 2
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                volume.breakdown.take(4).chunked(legendCols).forEach { rowItems ->
+                volume.breakdown.chunked(legendCols).forEach { rowItems ->
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -380,11 +373,7 @@ private fun VolumeTile(
         contentPadding = 12.dp,
         modifier = modifier
             .heightIn(min = 84.dp)
-            .semantics {
-                contentDescription = openCd
-                role = Role.Button
-            }
-            .clickable(onClick = onClick),
+            .clickable(onClickLabel = openCd, role = Role.Button, onClick = onClick),
     ) {
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -435,11 +424,7 @@ private fun FavoriteRow(
             .clip(CaleRadius.Outer)
             .background(colors.surface)
             .border(1.dp, colors.edgeSubtle, CaleRadius.Outer)
-            .semantics {
-                contentDescription = openCd
-                role = Role.Button
-            }
-            .clickable(onClick = onClick)
+            .clickable(onClickLabel = openCd, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Box(

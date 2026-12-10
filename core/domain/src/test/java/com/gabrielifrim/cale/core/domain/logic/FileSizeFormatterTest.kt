@@ -14,4 +14,11 @@ class FileSizeFormatterTest {
         assertThat(FileSizeFormatter.format(184_600_000_000L)).isEqualTo("185\u00A0Go")
         assertThat(FileSizeFormatter.format(12_600_000_000L)).isEqualTo("12,6\u00A0Go")
     }
+
+    @Test
+    fun `passe a l unite superieure quand l arrondi atteint 1000`() {
+        assertThat(FileSizeFormatter.format(999_960L)).isEqualTo("1,0\u00A0Mo")
+        assertThat(FileSizeFormatter.format(99_960L)).isEqualTo("100\u00A0Ko")
+        assertThat(FileSizeFormatter.format(999_400L)).isEqualTo("999\u00A0Ko")
+    }
 }

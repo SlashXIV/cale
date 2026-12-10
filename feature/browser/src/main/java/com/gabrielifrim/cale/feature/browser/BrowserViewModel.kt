@@ -1,6 +1,7 @@
 package com.gabrielifrim.cale.feature.browser
 
 import androidx.compose.runtime.Immutable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gabrielifrim.cale.core.domain.logic.NaturalFileComparator
@@ -17,10 +18,12 @@ import com.gabrielifrim.cale.core.domain.repository.SettingsRepository
 import com.gabrielifrim.cale.core.fs.AndroidFileLauncher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
@@ -45,12 +48,15 @@ data class BrowserUiState(
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class BrowserViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val fsRepository: FileSystemRepository,
     private val settingsRepository: SettingsRepository,
     val fileLauncher: AndroidFileLauncher,
 ) : ViewModel() {
 
-    private val pathFlow = MutableStateFlow(FsPath("/storage/emulated/0"))
+    // Le dossier courant vit dans le SavedStateHandle (clé = argument « path » de la route) :
+    // il survit à la rotation, au changement de thème et à la mort du processus.
+    private val pathFlow = MutableStateFlow(FsPath(savedStateHandle[KEY_PATH] ?: "/storage/emulated/0"))
     private val refreshTick = MutableStateFlow(0)
     private val _state = MutableStateFlow(BrowserUiState())
     val state: StateFlow<BrowserUiState> = _state.asStateFlow()
@@ -84,7 +90,7 @@ class BrowserViewModel @Inject constructor(
                 refreshTick,
             ) { path, settings, _ ->
                 path to settings.showHiddenFiles
-            }.collect { (path, showHidden) ->
+            }.collectLatest { (path, showHidden) ->
                 loadDirectory(path, showHidden)
             }
         }
@@ -92,6 +98,7 @@ class BrowserViewModel @Inject constructor(
 
     fun openPath(path: FsPath) {
         _state.update { it.copy(filterQuery = "", selectedNodeForSheet = null, openFailedMessage = false) }
+        savedStateHandle[KEY_PATH] = path.raw
         pathFlow.value = path
     }
 
@@ -150,12 +157,14 @@ class BrowserViewModel @Inject constructor(
 
     private suspend fun loadDirectory(path: FsPath, showHidden: Boolean) {
         // Évite le clignotement sur les dossiers rapides : l'état de chargement n'apparaît qu'après 150 ms.
-        val loaderJob = viewModelScope.launch {
-            delay(150L)
-            _state.update { it.copy(showLoadingIndicator = true) }
+        // Enfant de ce chargement : annulé avec lui si l'utilisateur change de dossier entre-temps.
+        val result = coroutineScope {
+            val loaderJob = launch {
+                delay(150L)
+                _state.update { it.copy(showLoadingIndicator = true) }
+            }
+            fsRepository.listDirectory(path, showHidden).also { loaderJob.cancel() }
         }
-        val result = fsRepository.listDirectory(path, showHidden)
-        loaderJob.cancel()
 
         when (result) {
             is DirectoryListingResult.Success -> {
@@ -195,5 +204,9 @@ class BrowserViewModel @Inject constructor(
             nodes.filter { it.name.contains(trimmed, ignoreCase = true) }
         }
         return filtered.sortedWith(NaturalFileComparator.comparator(sort))
+    }
+
+    private companion object {
+        const val KEY_PATH = "path"
     }
 }

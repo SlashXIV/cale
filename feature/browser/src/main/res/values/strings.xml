@@ -28,7 +28,7 @@
     <string name="browser_error_permission_body">Accorde l’accès à tous les fichiers dans les paramètres Android pour parcourir le stockage.</string>
     <string name="browser_error_permission_cta">Ouvrir les paramètres</string>
     <string name="browser_error_denied_title">Accès refusé par le système</string>
-    <string name="browser_error_denied_body">Android bloque la lecture directe de ce répertoire sans passerelle privilégiée (Shizuku prévu en V2).</string>
+    <string name="browser_error_denied_body">Android bloque la lecture directe de ce répertoire sans passerelle privilégiée.</string>
     <string name="browser_error_not_found_title">Dossier introuvable</string>
     <string name="browser_error_not_found_body">Ce chemin n’existe plus ou a été déplacé.</string>
     <string name="browser_error_volume_title">Volume indisponible</string>
